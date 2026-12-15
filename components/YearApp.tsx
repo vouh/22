@@ -1,0 +1,311 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { dow, normalize, nowHM, scheduled, seed, streak, today, treatInfo } from "@/lib/model";
+import { notify } from "@/lib/notify";
+import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
+import type { State, User, View } from "@/lib/types";
+import logo from "@/public/brand/logo.png";
+import logoLg from "@/public/brand/logo-lg.png";
+import { GoalIcon, HabitIcon, HomeIcon, MoneyIcon, SettingsIcon } from "./icons";
+import { Modal } from "./Modal";
+import { confetti, useToast } from "./Toast";
+import { Goals } from "./views/Goals";
+import { Habits } from "./views/Habits";
+import { Money } from "./views/Money";
+import { Settings } from "./views/Settings";
+import { Today } from "./views/Today";
+import { YearContext, type ModalSpec, type YearCtx } from "./YearContext";
+
+const KEY = "22.v1";
+const VIEWS: Record<View, { title: string; short: string; Icon: ComponentType<{ className?: string }>; Page: ComponentType }> = {
+  today: { title: "Today", short: "Today", Icon: HomeIcon, Page: Today },
+  goals: { title: "Goals & plans", short: "Goals", Icon: GoalIcon, Page: Goals },
+  habits: { title: "Habits & reminders", short: "Habits", Icon: HabitIcon, Page: Habits },
+  money: { title: "The million tracker", short: "Money", Icon: MoneyIcon, Page: Money },
+  settings: { title: "Settings", short: "Settings", Icon: SettingsIcon, Page: Settings },
+};
+const SIDE: View[] = ["today", "goals", "habits", "money", "settings"];
+const BOTTOM: View[] = ["today", "goals", "habits", "money"];
+
+const readLocal = (k: string): State | null => {
+  try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; }
+};
+
+export function YearApp({ user }: { user: User }) {
+  const toast = useToast();
+  const [S, setS] = useState<State | null>(null);
+  const Sref = useRef<State | null>(null);
+  const [sync, setSync] = useState("");
+  const [view, setView] = useState<View>(() => {
+    const v = new URLSearchParams(location.search).get("view");
+    return v && v in VIEWS ? (v as View) : "today";
+  });
+  const [modal, setModal] = useState<ModalSpec | null>(null);
+  const [modalKey, setModalKey] = useState(0);
+  const [openGoals, setOpenGoals] = useState<Set<string>>(() => new Set());
+  const [, setTick] = useState(0); // re-render for time-based UI (new day, notification permission)
+  const saveTimer = useRef<number>(undefined);
+  const pendingDone = useRef<string | null>(null);
+
+  const persist = useCallback((next: State) => {
+    localStorage.setItem(`${KEY}.${user.id}`, JSON.stringify(next));
+    setSync(navigator.onLine ? "Saving…" : "Offline · will sync");
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(async () => {
+      try {
+        await saveState(user, next);
+        setSync("✓ Saved to cloud");
+      } catch (err) {
+        console.error("[22] save failed", err);
+        setSync("⚠ Save failed · kept on this device");
+      }
+    }, 600);
+  }, [user]);
+
+  const replaceState = useCallback((next: State) => {
+    Sref.current = next;
+    setS(next);
+    persist(next);
+  }, [persist]);
+
+  const update = useCallback((fn: (d: State) => void) => {
+    const next = structuredClone(Sref.current!);
+    fn(next);
+    replaceState(next);
+    return next;
+  }, [replaceState]);
+
+  const markHabit = useCallback((id: string, force?: boolean) => {
+    const k = today();
+    const prev = Sref.current?.habits.find((x) => x.id === id);
+    if (!prev) return;
+    const was = !!prev.log[k];
+    const now = force ?? !was;
+    const next = update((d) => {
+      const h = d.habits.find((x) => x.id === id)!;
+      if (now) h.log[k] = true; else delete h.log[k];
+    });
+    if (!now || was) return;
+    const h = next.habits.find((x) => x.id === id)!;
+    const t = treatInfo(h);
+    if (h.treat && t.done % t.every === 0) { confetti(); toast(`🎁 Treat unlocked: ${h.treat}!`); return; }
+    const due = next.habits.filter((x) => scheduled(x, k));
+    if (due.length && due.every((x) => x.log[k])) { confetti(); toast("Perfect day. Every habit done. 💚"); return; }
+    const st = streak(h);
+    toast(st > 1 ? `🔥 ${st} day streak!` : "Done. One step closer.");
+  }, [update, toast]);
+
+  const askPermission = useCallback(async (loud = false) => {
+    if (!("Notification" in window)) { if (loud) toast("Notifications aren't supported here."); return false; }
+    if (Notification.permission === "granted") return true;
+    if (Notification.permission === "denied") { if (loud) toast("Notifications are blocked in your browser settings."); return false; }
+    const p = await Notification.requestPermission();
+    setTick((t) => t + 1);
+    if (p === "granted") toast("Notifications on. 22 will keep you on track.");
+    return p === "granted";
+  }, [toast]);
+
+  const checkDue = useCallback(() => {
+    const cur = Sref.current;
+    if (!cur) return;
+    const k = today();
+    const hm = nowHM();
+    const due: (() => void)[] = [];
+    const next = structuredClone(cur);
+    for (const h of next.habits) {
+      const fk = "h:" + h.id;
+      if (!h.remind || !h.time || !scheduled(h, k) || h.log[k] || next.fired[fk] === k || hm < h.time) continue;
+      next.fired[fk] = k;
+      const st = streak(h);
+      due.push(() => notify(
+        h.title,
+        st ? `Keep your 🔥 ${st} day streak alive.` : h.treat ? `Every check-in gets you closer to: ${h.treat}` : "Time to show up for year 22.",
+        fk, { habit: h.id }, [{ action: "done", title: "✓ Done" }],
+      ));
+    }
+    for (const r of next.reminders) {
+      const fk = "r:" + r.id;
+      if (!r.enabled || next.fired[fk] === k || hm < r.time) continue;
+      if (r.date ? r.date !== k : !r.days.includes(dow(k))) continue;
+      next.fired[fk] = k;
+      due.push(() => notify("⏰ " + r.title, "Reminder from 22", fk));
+      if (r.date) r.enabled = false;
+    }
+    if (due.length) { replaceState(next); due.forEach((f) => f()); }
+  }, [replaceState]);
+
+  // Load this user's data: cloud first, then this device's copy, otherwise a fresh starter plan.
+  useEffect(() => {
+    let alive = true;
+    const params = new URLSearchParams(location.search);
+    pendingDone.current = params.get("done");
+    if (location.search) history.replaceState(null, "", location.pathname);
+
+    (async () => {
+      const local = readLocal(`${KEY}.${user.id}`);
+      let data: State | null = null;
+      let fresh = false;
+      try {
+        const remote = await loadState(user);
+        if (remote) data = normalize(remote);
+      } catch (err) {
+        console.error("[22] load failed", err);
+        toast(local ? "Couldn't reach the cloud. Showing data saved on this device." : "Couldn't reach the cloud. Your changes stay on this device for now.");
+        if (local) data = normalize(local);
+      }
+      if (!data) { data = local ? normalize(local) : seed(); fresh = true; }
+      if (!alive) return;
+      Sref.current = data;
+      setS(data);
+      if (fresh) persist(data); else setSync("✓ Synced");
+      if (pendingDone.current) { markHabit(pendingDone.current, true); pendingDone.current = null; }
+      checkDue();
+    })();
+    return () => { alive = false; };
+  }, [user, toast, persist, markHabit, checkDue]);
+
+  // Reminders, new-day rollover, online/offline and service-worker "Done" taps.
+  useEffect(() => {
+    let currentDay = today();
+    const tick = () => {
+      if (today() !== currentDay) { currentDay = today(); setTick((t) => t + 1); }
+      checkDue();
+    };
+    const iv = window.setInterval(tick, 20000);
+    const onVisible = () => { if (!document.hidden) { tick(); setTick((t) => t + 1); } };
+    const onOnline = () => Sref.current && persist(Sref.current);
+    const onOffline = () => setSync("Offline · will sync");
+    const onSw = (e: MessageEvent) => { if (e.data?.done && Sref.current) markHabit(e.data.done, true); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    navigator.serviceWorker?.addEventListener("message", onSw);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      navigator.serviceWorker?.removeEventListener("message", onSw);
+    };
+  }, [checkDue, persist, markHabit]);
+
+  const nav = useCallback((v: View) => { setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); }, []);
+
+  const openModal = useCallback((m: ModalSpec) => { setModal(m); setModalKey((n) => n + 1); }, []);
+
+  const toggleGoal = useCallback((id: string) => setOpenGoals((prev) => {
+    const s = new Set(prev);
+    if (s.has(id)) s.delete(id); else s.add(id);
+    return s;
+  }), []);
+
+  const toggleStep = useCallback((gid: string, sid: string) => {
+    const next = update((d) => {
+      const s = d.goals.find((x) => x.id === gid)?.steps.find((x) => x.id === sid);
+      if (s) s.done = !s.done;
+    });
+    const g = next.goals.find((x) => x.id === gid);
+    if (!g?.steps.find((x) => x.id === sid)?.done) return;
+    if (g.steps.every((x) => x.done)) { confetti(); toast(`Plan complete: ${g.title}! 🏆`); }
+    else toast("Step done. Next!");
+  }, [update, toast]);
+
+  const claimTreat = useCallback((id: string) => {
+    const next = update((d) => { const h = d.habits.find((x) => x.id === id)!; h.claimed = (h.claimed || 0) + 1; });
+    confetti();
+    toast(`Enjoy it: ${next.habits.find((x) => x.id === id)!.treat}. You earned it.`);
+  }, [update, toast]);
+
+  const signOut = useCallback(async () => {
+    clearTimeout(saveTimer.current);
+    if (Sref.current) await saveState(user, Sref.current).catch(() => {});
+    await authSignOut();
+  }, [user]);
+
+  const ctx = useMemo<YearCtx>(() => ({
+    S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit,
+    openModal, toggleGoal, toggleStep, claimTreat, signOut,
+  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, openModal, toggleGoal, toggleStep, claimTreat, signOut]);
+
+  useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
+
+  if (!S) return <Splash />;
+
+  const h = new Date().getHours();
+  const greet = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${S.profile.name ? ", " + S.profile.name : ""}`;
+  const { Page } = VIEWS[view];
+
+  return (
+    <YearContext.Provider value={ctx}>
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-black/40 backdrop-blur-xl border-r border-white/5 text-cream p-5 z-20">
+        <div className="flex items-center gap-3 px-2 mb-8">
+          <Image src={logo} alt="" className="brand-logo w-14 h-auto" priority />
+          <span className="text-2xl font-extrabold tracking-tight">Year <span className="text-sun">22</span></span>
+        </div>
+        <nav className="space-y-1">
+          {SIDE.map((id) => {
+            const { Icon, title } = VIEWS[id];
+            return (
+              <button key={id} onClick={() => nav(id)} className={`side-btn ${view === id ? "active" : ""}`}>
+                <Icon />{id === "money" ? "Million tracker" : title}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="mt-auto">
+          <p className="text-xs text-gold/70 px-2 mb-3">{sync}</p>
+          <div className="rounded-xl bg-white/5 p-3">
+            <p className="text-sm font-semibold truncate">{user.email}</p>
+            <button onClick={signOut} className="mt-2 text-sm text-gold hover:text-cream font-semibold">Sign out →</button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="lg:ml-64 min-h-screen">
+        <header className="px-4 lg:px-10 pt-6 lg:pt-10 pb-4 flex items-center justify-between gap-4 max-w-6xl safe-top">
+          <div className="flex items-center gap-3 min-w-0">
+            <Image src={logo} alt="" className="brand-logo lg:hidden w-12 h-auto" priority />
+            <div className="min-w-0">
+              <p className="text-sm text-muted/80 font-medium truncate">{greet}</p>
+              <h1 className="text-xl lg:text-3xl font-extrabold tracking-tight leading-tight">{VIEWS[view].title}</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline lg:hidden text-xs text-muted/70">{sync}</span>
+            <button onClick={() => nav("settings")} className="lg:hidden p-2 rounded-xl hover:bg-white/10" aria-label="Settings">
+              <SettingsIcon className="w-6 h-6" />
+            </button>
+          </div>
+        </header>
+        <main className="px-4 lg:px-10 pb-32 lg:pb-12 max-w-6xl">
+          <Page />
+        </main>
+      </div>
+
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 safe-bottom">
+        <div className="max-w-xl mx-auto m-3 bg-panel/90 backdrop-blur-xl border border-white/10 text-cream rounded-2xl shadow-xl shadow-black/50 grid grid-cols-4 p-1.5">
+          {BOTTOM.map((id) => {
+            const { Icon, short } = VIEWS[id];
+            return (
+              <button key={id} onClick={() => nav(id)} className={`nav-btn ${view === id ? "active" : ""}`}>
+                <Icon /><span>{short}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
+    </YearContext.Provider>
+  );
+}
+
+export function Splash() {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-night">
+      <Image src={logoLg} alt="22" priority className="brand-logo splash-logo w-64 sm:w-80 h-auto" />
+    </div>
+  );
+}
