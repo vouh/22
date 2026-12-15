@@ -1,0 +1,5 @@
+// ADD this block inside your existing rules (Firebase console → Firestore → Rules).
+// Do NOT replace Kelmon's rules — just paste this match block next to them.
+    match /year22/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
