@@ -3,7 +3,13 @@ env.local
 .env
 .env.*
 
-# Local user data and sessions (serve.js)
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Old local-mode data
 data/
 
 node_modules/
