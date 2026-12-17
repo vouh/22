@@ -3,7 +3,7 @@ import logo from "@/public/brand/logo.png";
 import hero from "@/public/img/hero.jpg";
 import { ArrowIcon } from "./icons";
 
-export type AuthMode = "signin" | "signup" | "recovery";
+export type AuthMode = "signin" | "forgot" | "recovery";
 
 export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
   return (
@@ -11,10 +11,7 @@ export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
       <div className="landing-bg" aria-hidden="true" />
 
       <header className="relative z-10 flex items-center justify-between px-5 sm:px-10 pt-5 sm:pt-8 safe-top">
-        <span className="flex items-center gap-3">
-          <Image src={logo} alt="" className="brand-logo w-14 sm:w-16 h-auto" priority />
-          <span className="text-2xl font-extrabold tracking-tight text-white">Year <span className="text-sun">22</span></span>
-        </span>
+        <Image src={logo} alt="Year 22" className="brand-logo w-20 sm:w-24 h-auto" priority />
         <button type="button" onClick={() => onAuth("signin")} className="land-ghost">Sign in</button>
       </header>
 
@@ -30,7 +27,6 @@ export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
         </figure>
 
         <div className="order-2 lg:order-1 min-w-0 text-center lg:text-left">
-          <p className="land-eyebrow">The year of the first million</p>
           <h1 className="land-title">
             Play the man.<br />
             <span className="land-title-sun">Not the odds.</span>
@@ -42,7 +38,6 @@ export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
             <button type="button" onClick={() => onAuth("signin")} className="land-cta">
               Sign in <ArrowIcon className="w-5 h-5" />
             </button>
-            <button type="button" onClick={() => onAuth("signup")} className="land-ghost land-ghost-lg">Create an account</button>
           </div>
         </div>
       </div>

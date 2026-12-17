@@ -150,7 +150,12 @@ button:not(:disabled) { cursor: pointer; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* Brand emblem: its dark backdrop disappears into the page via screen blending */
-.brand-logo { mix-blend-mode: screen; }
+.brand-logo {
+  mix-blend-mode: screen;
+  /* fade the rectangle's edges so no box shows around the emblem */
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at center, #000 82%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, #000 82%, transparent 100%);
+}
 .splash-logo { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.04); filter: brightness(1.15) drop-shadow(0 0 30px rgba(255, 140, 30, .45)); } }
 
@@ -180,13 +185,8 @@ button:not(:disabled) { cursor: pointer; }
   background: linear-gradient(transparent, rgba(11, 6, 3, .55)); pointer-events: none;
 }
 
-.land-eyebrow {
-  display: inline-block; font-size: .8rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase;
-  color: #FFB23F; padding: .45rem .9rem; border-radius: 999px; background: rgba(255, 178, 63, .1);
-  border: 1px solid rgba(255, 178, 63, .3);
-}
 .land-title {
-  margin-top: 1.25rem; font-weight: 800; letter-spacing: -.04em; line-height: .95;
+  font-weight: 800; letter-spacing: -.04em; line-height: .95;
   font-size: clamp(2.9rem, 7.2vw, 6.25rem); animation: rise .8s .1s cubic-bezier(.2, .8, .2, 1) both;
 }
 .land-title-sun {

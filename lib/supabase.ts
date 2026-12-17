@@ -32,13 +32,6 @@ export const signIn = async (email: string, password: string) => {
   if (error) throw error;
 };
 
-/** Returns true when the account still needs its email confirmed before it can sign in. */
-export const signUp = async (email: string, password: string) => {
-  const { data, error } = await client().auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
-  if (error) throw error;
-  return !data.session;
-};
-
 export const signOut = () => client().auth.signOut();
 
 export const resetPassword = async (email: string) => {
