@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { ThemeToggle } from "@/components/Theme";
 
 type AdminData = {
   admins: { user_id: string; email: string; created_at: string }[];
@@ -49,7 +50,7 @@ export default function AdminPage() {
   return <main className="min-h-screen px-5 py-8 sm:px-10 max-w-5xl mx-auto">
     <header className="flex items-center justify-between gap-4 mb-8">
       <div><p className="text-gold text-sm font-semibold">22 · CONTROL ROOM</p><h1 className="text-3xl font-extrabold mt-1">Admin dashboard</h1><p className="text-muted/70 mt-2">Manage admins, goals, daily plans, and email reminders.</p></div>
-      <Link href="/" className="btn-ghost btn-sm">← Main app</Link>
+      <div className="flex items-center gap-2"><ThemeToggle className="btn-ghost btn-sm"/><Link href="/" className="btn-ghost btn-sm">← Main app</Link></div>
     </header>
     {error && <div role="alert" className="card border-red-400/30 text-red-200 mb-5">{error}{error.includes("administrator") && <> <Link className="underline" href="/">Go to sign in</Link></>}</div>}
     {!data ? <div className="card">Loading admin dashboard… If this is the first setup, run the SQL in <code>supabase/schema.sql</code> and add your first admin.</div> : <div className="grid gap-5">

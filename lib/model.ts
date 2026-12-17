@@ -35,7 +35,7 @@ export const dayList = (days: number[]) => (days.length === 7 ? "Every day" : da
 
 // ---------- state ----------
 export const DEFAULT: State = {
-  profile: { name: "", birthday: "2026-12-13", currency: "$", target: 1000000 },
+  profile: { name: "", birthday: today(), currency: "$", target: 1000000 },
   goals: [],
   habits: [],
   reminders: [],
@@ -43,38 +43,27 @@ export const DEFAULT: State = {
   fired: {},
 };
 
-export function seed(): State {
-  const g = uid();
-  return {
-    ...structuredClone(DEFAULT),
-    goals: [
-      {
-        id: g, title: "Make my first million", category: "Money", why: "Freedom for me and my family.",
-        target: 1000000, current: 0, unit: "$", deadline: "2027-12-13", createdAt: today(),
-        steps: [
-          "Write down exactly how the million will be made (which business / income streams)",
-          "Track every coin in and out for 30 days",
-          "Pick ONE main income stream and go all in",
-          "Hit my first 1,000 month",
-          "Hit my first 10,000 month",
-          "Build a second income stream",
-          "Invest at least 20% of everything I earn",
-        ].map((text) => ({ id: uid(), text, done: false })),
-      },
-    ],
-    habits: [
-      { id: uid(), title: "Review my goals (5 min)", goalId: g, days: [0, 1, 2, 3, 4, 5, 6], time: "07:00", remind: true, treat: "My favourite coffee", every: 7, claimed: 0, log: {} },
-      { id: uid(), title: "1 focused hour on my money project", goalId: g, days: [1, 2, 3, 4, 5, 6], time: "09:00", remind: true, treat: "Movie night", every: 7, claimed: 0, log: {} },
-      { id: uid(), title: "Track today's money", goalId: g, days: [0, 1, 2, 3, 4, 5, 6], time: "21:00", remind: true, treat: "A guilt-free day off", every: 14, claimed: 0, log: {} },
-    ],
-  };
-}
-
 export const normalize = (d: Partial<State>): State => ({
   ...structuredClone(DEFAULT),
   ...d,
   profile: { ...DEFAULT.profile, ...d.profile },
 });
+
+/** Remove the exact starter-plan records shipped by the old demo seed. */
+export function removeDemoData(state: State): { state: State; changed: boolean } {
+  const next = structuredClone(state);
+  const demoGoalIds = new Set(next.goals
+    .filter((goal) => goal.title === "Make my first million" && goal.steps.some((step) => step.text === "Write down exactly how the million will be made (which business / income streams)"))
+    .map((goal) => goal.id));
+  if (!demoGoalIds.size) return { state: next, changed: false };
+  const demoHabitIds = new Set(next.habits
+    .filter((habit) => demoGoalIds.has(habit.goalId) && ["Review my goals (5 min)", "1 focused hour on my money project", "Track today's money"].includes(habit.title))
+    .map((habit) => habit.id));
+  next.goals = next.goals.filter((goal) => !demoGoalIds.has(goal.id));
+  next.habits = next.habits.filter((habit) => !demoHabitIds.has(habit.id));
+  for (const id of demoHabitIds) delete next.fired[`h:${id}`];
+  return { state: next, changed: true };
+}
 
 export const isBackup = (d: unknown): d is State =>
   !!d && Array.isArray((d as State).goals) && Array.isArray((d as State).habits);

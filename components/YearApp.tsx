@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { dow, normalize, nowHM, scheduled, seed, streak, today, treatInfo } from "@/lib/model";
+import { DEFAULT, dow, normalize, nowHM, removeDemoData, scheduled, streak, today, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
 import { loadState, saveState, signOut as authSignOut, supabase } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
@@ -17,8 +17,8 @@ import { Money } from "./views/Money";
 import { Settings } from "./views/Settings";
 import { Today } from "./views/Today";
 import { YearContext, type ModalSpec, type YearCtx } from "./YearContext";
+import { ThemeToggle } from "./Theme";
 
-const KEY = "22.v1";
 const VIEWS: Record<View, { title: string; short: string; Icon: ComponentType<{ className?: string }>; Page: ComponentType }> = {
   today: { title: "Today", short: "Today", Icon: HomeIcon, Page: Today },
   goals: { title: "Goals & plans", short: "Goals", Icon: GoalIcon, Page: Goals },
@@ -29,16 +29,14 @@ const VIEWS: Record<View, { title: string; short: string; Icon: ComponentType<{ 
 const SIDE: View[] = ["today", "goals", "habits", "money", "settings"];
 const BOTTOM: View[] = ["today", "goals", "habits", "money"];
 
-const readLocal = (k: string): State | null => {
-  try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; }
-};
-
 export function YearApp({ user }: { user: User }) {
   const toast = useToast();
   const [S, setS] = useState<State | null>(null);
   const Sref = useRef<State | null>(null);
   const [sync, setSync] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
     return v && v in VIEWS ? (v as View) : "today";
@@ -51,8 +49,7 @@ export function YearApp({ user }: { user: User }) {
   const pendingDone = useRef<string | null>(null);
 
   const persist = useCallback((next: State) => {
-    localStorage.setItem(`${KEY}.${user.id}`, JSON.stringify(next));
-    setSync(navigator.onLine ? "Saving…" : "Offline · will sync");
+    setSync(navigator.onLine ? "Saving to database…" : "Offline · not synced");
     clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(async () => {
       try {
@@ -60,7 +57,7 @@ export function YearApp({ user }: { user: User }) {
         setSync("✓ Saved to cloud");
       } catch (err) {
         console.error("[22] save failed", err);
-        setSync("⚠ Save failed · kept on this device");
+        setSync("⚠ Database save failed · retry when online");
       }
     }, 600);
   }, [user]);
@@ -137,7 +134,7 @@ export function YearApp({ user }: { user: User }) {
     if (due.length) { replaceState(next); due.forEach((f) => f()); }
   }, [replaceState]);
 
-  // Load this user's data: cloud first, then this device's copy, otherwise a fresh starter plan.
+  // Load the signed-in user's real account data from Supabase. New accounts start empty.
   useEffect(() => {
     let alive = true;
     const params = new URLSearchParams(location.search);
@@ -145,27 +142,33 @@ export function YearApp({ user }: { user: User }) {
     if (location.search) history.replaceState(null, "", location.pathname);
 
     (async () => {
-      const local = readLocal(`${KEY}.${user.id}`);
       let data: State | null = null;
-      let fresh = false;
       try {
         const remote = await loadState(user);
-        if (remote) data = normalize(remote);
+        if (remote) {
+          const cleaned = removeDemoData(normalize(remote));
+          data = cleaned.state;
+          if (cleaned.changed) await saveState(user, data);
+        }
+        else {
+          data = normalize(structuredClone(DEFAULT));
+          await saveState(user, data);
+        }
       } catch (err) {
         console.error("[22] load failed", err);
-        toast(local ? "Couldn't reach the cloud. Showing data saved on this device." : "Couldn't reach the cloud. Your changes stay on this device for now.");
-        if (local) data = normalize(local);
+        if (alive) setLoadError("Could not load your account data from the database. Check your connection and try again.");
+        return;
       }
-      if (!data) { data = local ? normalize(local) : seed(); fresh = true; }
       if (!alive) return;
+      setLoadError("");
       Sref.current = data;
       setS(data);
-      if (fresh) persist(data); else setSync("✓ Synced");
+      setSync("✓ Synced with database");
       if (pendingDone.current) { markHabit(pendingDone.current, true); pendingDone.current = null; }
       checkDue();
     })();
     return () => { alive = false; };
-  }, [user, toast, persist, markHabit, checkDue]);
+  }, [user, persist, markHabit, checkDue, loadAttempt]);
 
   // Reminders, new-day rollover, online/offline and service-worker "Done" taps.
   useEffect(() => {
@@ -177,7 +180,7 @@ export function YearApp({ user }: { user: User }) {
     const iv = window.setInterval(tick, 20000);
     const onVisible = () => { if (!document.hidden) { tick(); setTick((t) => t + 1); } };
     const onOnline = () => Sref.current && persist(Sref.current);
-    const onOffline = () => setSync("Offline · will sync");
+    const onOffline = () => setSync("Offline · changes won’t sync");
     const onSw = (e: MessageEvent) => { if (e.data?.done && Sref.current) markHabit(e.data.done, true); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
@@ -243,6 +246,18 @@ export function YearApp({ user }: { user: User }) {
     return () => { active = false; };
   }, [user.id]);
 
+  if (loadError) return (
+    <main className="min-h-screen grid place-items-center p-5">
+      <section className="card w-full max-w-md text-center">
+        <h1 className="text-xl font-bold">Your account data couldn’t load</h1>
+        <p className="text-muted/80 mt-2">{loadError}</p>
+        <div className="flex justify-center gap-2 mt-5">
+          <button className="btn btn-sm" onClick={() => { setLoadError(""); setLoadAttempt((n) => n + 1); }}>Retry</button>
+          <button className="btn-ghost btn-sm" onClick={() => { void signOut(); }}>Sign out</button>
+        </div>
+      </section>
+    </main>
+  );
   if (!S) return <Splash />;
 
   const h = new Date().getHours();
@@ -267,6 +282,7 @@ export function YearApp({ user }: { user: User }) {
           {isAdmin && <a href="/admin" className="side-btn mt-4 border-t border-white/10 pt-4">Admin dashboard →</a>}
         </nav>
         <div className="mt-auto">
+          <ThemeToggle className="mb-3 w-full justify-center" />
           <p className="text-xs text-gold/70 px-2 mb-3">{sync}</p>
           <div className="rounded-xl bg-white/5 p-3">
             <p className="text-sm font-semibold truncate">{user.email}</p>
@@ -286,6 +302,7 @@ export function YearApp({ user }: { user: User }) {
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline lg:hidden text-xs text-muted/70">{sync}</span>
+            <ThemeToggle className="lg:hidden" />
             {isAdmin && <a href="/admin" className="lg:hidden text-xs font-semibold text-gold px-2">Admin</a>}
             <button onClick={() => nav("settings")} className="lg:hidden p-2 rounded-xl hover:bg-white/10" aria-label="Settings">
               <SettingsIcon className="w-6 h-6" />

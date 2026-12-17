@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { ThemeProvider } from "@/components/Theme";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -16,7 +17,7 @@ export const viewport: Viewport = { themeColor: "#0b0603", viewportFit: "cover" 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={jakarta.variable}>
-      <body className="bg-night text-cream font-sans antialiased">{children}</body>
+      <body className="bg-night text-cream font-sans antialiased"><ThemeProvider>{children}</ThemeProvider></body>
     </html>
   );
 }
