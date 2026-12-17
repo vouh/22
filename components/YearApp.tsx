@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { dow, normalize, nowHM, scheduled, seed, streak, today, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
-import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
+import { loadState, saveState, signOut as authSignOut, supabase } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
@@ -38,6 +38,7 @@ export function YearApp({ user }: { user: User }) {
   const [S, setS] = useState<State | null>(null);
   const Sref = useRef<State | null>(null);
   const [sync, setSync] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
     return v && v in VIEWS ? (v as View) : "today";
@@ -231,6 +232,17 @@ export function YearApp({ user }: { user: User }) {
 
   useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (!token) return;
+      const response = await fetch("/api/admin", { headers: { Authorization: `Bearer ${token}` } });
+      if (active && response.ok) setIsAdmin(true);
+    })().catch(() => {});
+    return () => { active = false; };
+  }, [user.id]);
+
   if (!S) return <Splash />;
 
   const h = new Date().getHours();
@@ -241,8 +253,7 @@ export function YearApp({ user }: { user: User }) {
     <YearContext.Provider value={ctx}>
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-black/40 backdrop-blur-xl border-r border-white/5 text-cream p-5 z-20">
         <div className="flex items-center gap-3 px-2 mb-8">
-          <Image src={logo} alt="" className="brand-logo w-14 h-auto" priority />
-          <span className="text-2xl font-extrabold tracking-tight">Year <span className="text-sun">22</span></span>
+          <Image src={logo} alt="Year 22" className="brand-logo w-24 h-auto" priority />
         </div>
         <nav className="space-y-1">
           {SIDE.map((id) => {
@@ -253,6 +264,7 @@ export function YearApp({ user }: { user: User }) {
               </button>
             );
           })}
+          {isAdmin && <a href="/admin" className="side-btn mt-4 border-t border-white/10 pt-4">Admin dashboard →</a>}
         </nav>
         <div className="mt-auto">
           <p className="text-xs text-gold/70 px-2 mb-3">{sync}</p>
@@ -274,6 +286,7 @@ export function YearApp({ user }: { user: User }) {
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline lg:hidden text-xs text-muted/70">{sync}</span>
+            {isAdmin && <a href="/admin" className="lg:hidden text-xs font-semibold text-gold px-2">Admin</a>}
             <button onClick={() => nav("settings")} className="lg:hidden p-2 rounded-xl hover:bg-white/10" aria-label="Settings">
               <SettingsIcon className="w-6 h-6" />
             </button>
