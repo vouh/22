@@ -15,7 +15,9 @@ export function Modal({ spec, onClose }: { spec: ModalSpec; onClose: () => void 
   }, []);
 
   return (
-    <dialog ref={ref} className="modal" onClose={onClose}>
+    // React's dev double-mount closes and reopens the dialog; its queued "close" event
+    // then arrives while the dialog is open again, so only a real close counts.
+    <dialog ref={ref} className="modal" onClose={() => { if (!ref.current?.open) onClose(); }}>
       <form
         className="p-5 space-y-4"
         onSubmit={(e) => {
@@ -25,7 +27,7 @@ export function Modal({ spec, onClose }: { spec: ModalSpec; onClose: () => void 
         }}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">{spec.title}</h2>
+          <h2 className="font-serif text-xl">{spec.title}</h2>
           <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-white/10" aria-label="Close">
             <CloseIcon className="w-5 h-5" />
           </button>

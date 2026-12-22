@@ -2,18 +2,6 @@ import type { Goal, Habit, State } from "./types";
 
 export const DAY = 864e5;
 export const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
-export const QUOTES = [
-  "A million is just 1,000 × 1,000. Win today's thousand.",
-  "Discipline is choosing what you want most over what you want now.",
-  "Small daily wins compound into a big year.",
-  "You don't need more time. You need more focus.",
-  "Sell before you're ready. Improve as you go.",
-  "Your income grows to the size of the problems you solve.",
-  "Consistency beats intensity.",
-  "Make the plan. Work the plan. Adjust the plan.",
-  "Spend less than you earn. Invest the difference. Repeat.",
-  "Twenty-two is the year. Today is the day.",
-];
 
 // ---------- helpers ----------
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -29,17 +17,19 @@ export const dow = (k: string) => fromKey(k).getDay();
 export const fmtDate = (k: string) =>
   fromKey(k).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 export const nowHM = () => new Date().toTimeString().slice(0, 5);
-export const money = (S: State, n: number) => (S.profile.currency || "$") + Math.round(n).toLocaleString();
+export const CURRENCY = "KSh";
+export const money = (_S: State, n: number) => `${n < 0 ? "−" : ""}${CURRENCY} ${Math.abs(Math.round(n)).toLocaleString()}`;
 export const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 export const dayList = (days: number[]) => (days.length === 7 ? "Every day" : days.map((d) => DAYS[d]).join(" "));
 
 // ---------- state ----------
 export const DEFAULT: State = {
-  profile: { name: "", birthday: today(), currency: "$", target: 1000000 },
+  profile: { name: "", birthday: today(), currency: "KSh", target: 1000000 },
   goals: [],
   habits: [],
   reminders: [],
   money: [],
+  categories: ["Money", "Business", "Health", "Learning", "Relationships", "Personal"],
   fired: {},
 };
 
@@ -64,9 +54,6 @@ export function removeDemoData(state: State): { state: State; changed: boolean }
   for (const id of demoHabitIds) delete next.fired[`h:${id}`];
   return { state: next, changed: true };
 }
-
-export const isBackup = (d: unknown): d is State =>
-  !!d && Array.isArray((d as State).goals) && Array.isArray((d as State).habits);
 
 // ---------- derived ----------
 export function yearInfo(S: State) {
@@ -105,6 +92,5 @@ export function treatInfo(h: Habit) {
 }
 
 export function goalProgress(g: Goal) {
-  if (+g.target > 0) return pct(+g.current || 0, +g.target);
   return pct(g.steps.filter((s) => s.done).length, g.steps.length);
 }

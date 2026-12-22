@@ -40,7 +40,6 @@ export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
               Sign in <ArrowIcon className="w-5 h-5" />
             </button>
           </div>
-          <p className="mt-4 text-sm text-white/55">New admin accounts are added from the admin dashboard.</p>
         </div>
       </div>
     </section>

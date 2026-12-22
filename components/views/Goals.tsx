@@ -19,26 +19,22 @@ function GoalCard({ g }: { g: Goal }) {
       <button onClick={() => toggleGoal(g.id)} className="w-full text-left" aria-expanded={open}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {g.category && (
-              <span className="inline-block text-[11px] font-bold uppercase tracking-wide bg-gold/15 text-muted px-2 py-0.5 rounded-full mb-1">{g.category}</span>
-            )}
-            <h3 className="font-bold text-lg leading-snug">{g.title}</h3>
+            {g.category && <p className="eyebrow mb-2">{g.category}</p>}
+            <h3 className="font-serif text-xl leading-snug">{g.title}</h3>
           </div>
-          <span className="text-2xl font-extrabold text-flame">{Math.round(p)}%</span>
+          <span className="font-serif text-2xl text-flame">{Math.round(p)}%</span>
         </div>
-        <div className="bar mt-3"><i style={{ width: `${p}%` }} /></div>
-        <p className="text-xs text-muted/70 mt-2 font-medium">
-          {+g.target > 0 ? `${g.unit || ""}${(+g.current || 0).toLocaleString()} of ${g.unit || ""}${(+g.target).toLocaleString()} · ` : ""}
+        <div className="bar mt-5"><i style={{ width: `${p}%` }} /></div>
+        <p className="text-xs text-muted/60 mt-3">
           {doneSteps}/{g.steps.length} steps
-          {daysLeft !== null ? ` · ${daysLeft >= 0 ? daysLeft + " days left" : "overdue"}` : ""}
+          {daysLeft !== null ? ` · ${daysLeft >= 0 ? daysLeft + " days" : "Overdue"}` : ""}
         </p>
       </button>
 
       {open && (
-        <div className="mt-4 border-t border-cream/10 pt-4">
-          {g.why && <p className="text-sm italic text-muted mb-3">Why: {g.why}</p>}
-          <h4 className="text-sm font-bold mb-2">The plan</h4>
-          <ol className="space-y-1">
+        <div className="mt-5 border-t border-[var(--line)] pt-5">
+          {g.why && <p className="font-serif italic text-muted/80 mb-4">{g.why}</p>}
+          <ol className="space-y-2">
             {g.steps.map((s, i) => (
               <li key={s.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={s.done} onChange={() => toggleStep(g.id, s.id)} className="w-5 h-5 accent-flame" aria-label={`Step ${i + 1}`} />
@@ -63,11 +59,11 @@ function GoalCard({ g }: { g: Goal }) {
               input.focus();
             }}
           >
-            <input name="text" className="input text-sm" placeholder="Add a step to the plan…" required />
+            <input name="text" className="input text-sm" placeholder="Add a step" required />
             <button className="btn btn-sm">Add</button>
           </form>
           <div className="flex gap-2 mt-4">
-            <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-1">Edit / update progress</button>
+            <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-1">Edit</button>
             <button
               onClick={() => confirmModal(ctx, "Delete goal?", `“${g.title}” and its plan will be removed.`, () => update((d) => { d.goals = d.goals.filter((x) => x.id !== g.id); }))}
               className="btn-ghost btn-sm text-red-400"
@@ -83,18 +79,14 @@ export function Goals() {
   const ctx = useYear();
   return (
     <>
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <p className="text-muted/80">Write the goal, then break it into steps you can do this week.</p>
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <p className="eyebrow">{ctx.S.goals.length} {ctx.S.goals.length === 1 ? "goal" : "goals"}</p>
         <button onClick={() => goalForm(ctx)} className="btn btn-sm whitespace-nowrap">+ New goal</button>
       </div>
       {ctx.S.goals.length ? (
         <div className="grid md:grid-cols-2 gap-4 items-start">{ctx.S.goals.map((g) => <GoalCard key={g.id} g={g} />)}</div>
       ) : (
-        <div className="card text-center py-10">
-          <p className="font-semibold">No goals yet.</p>
-          <p className="text-sm text-muted/70 mt-1">Write down what 22 is going to look like.</p>
-          <button onClick={() => goalForm(ctx)} className="btn mt-4">Add your first goal</button>
-        </div>
+        <div className="card empty">No goals yet</div>
       )}
     </>
   );

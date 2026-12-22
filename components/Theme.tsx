@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { MoonIcon, SunIcon } from "./icons";
 
 type Theme = "dark" | "light";
 const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({ theme: "dark", toggle: () => {} });
@@ -28,9 +29,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={{ theme, toggle: () => setTheme((value) => value === "dark" ? "light" : "dark") }}>{children}</ThemeContext.Provider>;
 }
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({ className = "", iconOnly = false }: { className?: string; iconOnly?: boolean }) {
   const { theme, toggle } = useContext(ThemeContext);
   const next = theme === "dark" ? "light" : "dark";
+  if (iconOnly) return (
+    <button type="button" onClick={toggle} className={className} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
+      {theme === "dark" ? <SunIcon className="w-5 h-5" /> : <MoonIcon className="w-5 h-5" />}
+    </button>
+  );
   return (
     <button type="button" onClick={toggle} className={`theme-toggle ${className}`} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
       <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>

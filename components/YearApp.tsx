@@ -4,11 +4,11 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { DEFAULT, dow, normalize, nowHM, removeDemoData, scheduled, streak, today, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
-import { loadState, saveState, signOut as authSignOut, supabase } from "@/lib/supabase";
+import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
-import { GoalIcon, HabitIcon, HomeIcon, MoneyIcon, SettingsIcon } from "./icons";
+import { BellIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -26,7 +26,7 @@ const VIEWS: Record<View, { title: string; short: string; Icon: ComponentType<{ 
   money: { title: "The million tracker", short: "Money", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", Icon: SettingsIcon, Page: Settings },
 };
-const SIDE: View[] = ["today", "goals", "habits", "money", "settings"];
+const SIDE: View[] = ["today", "goals", "habits", "money"];
 const BOTTOM: View[] = ["today", "goals", "habits", "money"];
 
 export function YearApp({ user }: { user: User }) {
@@ -34,12 +34,15 @@ export function YearApp({ user }: { user: User }) {
   const [S, setS] = useState<State | null>(null);
   const Sref = useRef<State | null>(null);
   const [sync, setSync] = useState("");
-  const [isAdmin, setIsAdmin] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [loadDetail, setLoadDetail] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
     return v && v in VIEWS ? (v as View) : "today";
+  });
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("22.sidebar") === "collapsed"; } catch { return false; }
   });
   const [modal, setModal] = useState<ModalSpec | null>(null);
   const [modalKey, setModalKey] = useState(0);
@@ -56,7 +59,7 @@ export function YearApp({ user }: { user: User }) {
         await saveState(user, next);
         setSync("✓ Saved to cloud");
       } catch (err) {
-        console.error("[22] save failed", err);
+        console.warn("[22] save failed:", describeError(err));
         setSync("⚠ Database save failed · retry when online");
       }
     }, 600);
@@ -155,7 +158,8 @@ export function YearApp({ user }: { user: User }) {
           await saveState(user, data);
         }
       } catch (err) {
-        console.error("[22] load failed", err);
+        console.warn("[22] load failed:", describeError(err));
+        if (alive) setLoadDetail(describeError(err));
         if (alive) setLoadError("Could not load your account data from the database. Check your connection and try again.");
         return;
       }
@@ -194,6 +198,11 @@ export function YearApp({ user }: { user: User }) {
       navigator.serviceWorker?.removeEventListener("message", onSw);
     };
   }, [checkDue, persist, markHabit]);
+
+  const toggleSidebar = useCallback(() => setCollapsed((c) => {
+    try { localStorage.setItem("22.sidebar", c ? "open" : "collapsed"); } catch {}
+    return !c;
+  }), []);
 
   const nav = useCallback((v: View) => { setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); }, []);
 
@@ -235,22 +244,12 @@ export function YearApp({ user }: { user: User }) {
 
   useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
-      if (!token) return;
-      const response = await fetch("/api/admin", { headers: { Authorization: `Bearer ${token}` } });
-      if (active && response.ok) setIsAdmin(true);
-    })().catch(() => {});
-    return () => { active = false; };
-  }, [user.id]);
-
   if (loadError) return (
     <main className="min-h-screen grid place-items-center p-5">
       <section className="card w-full max-w-md text-center">
         <h1 className="text-xl font-bold">Your account data couldn’t load</h1>
         <p className="text-muted/80 mt-2">{loadError}</p>
+        {loadDetail && <p className="text-xs text-muted/55 mt-3 break-words">{loadDetail}</p>}
         <div className="flex justify-center gap-2 mt-5">
           <button className="btn btn-sm" onClick={() => { setLoadError(""); setLoadAttempt((n) => n + 1); }}>Retry</button>
           <button className="btn-ghost btn-sm" onClick={() => { void signOut(); }}>Sign out</button>
@@ -263,53 +262,69 @@ export function YearApp({ user }: { user: User }) {
   const h = new Date().getHours();
   const greet = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${S.profile.name ? ", " + S.profile.name : ""}`;
   const { Page } = VIEWS[view];
+  const now = new Date();
+  const dateLabel = `${now.toLocaleDateString("en-GB", { weekday: "short" })}, ${now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`;
+  const initial = (S.profile.name || user.email || "?").trim().charAt(0).toUpperCase();
+  const syncProblem = sync.startsWith("⚠") || sync.startsWith("Offline");
+  const notifyOn = "Notification" in window && Notification.permission === "granted";
 
   return (
     <YearContext.Provider value={ctx}>
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-black/40 backdrop-blur-xl border-r border-white/5 text-cream p-5 z-20">
-        <div className="flex items-center gap-3 px-2 mb-8">
-          <Image src={logo} alt="Year 22" className="brand-logo w-24 h-auto" priority />
+      <aside className={`dash-side ${collapsed ? "collapsed" : ""}`}>
+        <div className="dash-brand">
+          <Image src={logo} alt="Year 22" className={`brand-logo h-auto ${collapsed ? "w-12" : "w-24"}`} priority />
         </div>
-        <nav className="space-y-1">
+        <nav className="dash-nav">
           {SIDE.map((id) => {
-            const { Icon, title } = VIEWS[id];
+            const { Icon, short } = VIEWS[id];
+            const label = id === "money" ? "Million tracker" : short;
             return (
-              <button key={id} onClick={() => nav(id)} className={`side-btn ${view === id ? "active" : ""}`}>
-                <Icon />{id === "money" ? "Million tracker" : title}
+              <button key={id} onClick={() => nav(id)} className={`dash-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined} title={collapsed ? label : undefined}>
+                <Icon /><span className="dash-label">{label}</span>
               </button>
             );
           })}
-          {isAdmin && <a href="/admin" className="side-btn mt-4 border-t border-white/10 pt-4">Admin dashboard →</a>}
         </nav>
-        <div className="mt-auto">
-          <ThemeToggle className="mb-3 w-full justify-center" />
-          <p className="text-xs text-gold/70 px-2 mb-3">{sync}</p>
-          <div className="rounded-xl bg-white/5 p-3">
-            <p className="text-sm font-semibold truncate">{user.email}</p>
-            <button onClick={signOut} className="mt-2 text-sm text-gold hover:text-cream font-semibold">Sign out →</button>
-          </div>
+        <div className="dash-foot">
+          <button onClick={() => nav("settings")} className={`dash-link ${view === "settings" ? "active" : ""}`} aria-current={view === "settings" ? "page" : undefined} title={collapsed ? "Settings" : undefined}>
+            <SettingsIcon /><span className="dash-label">Settings</span>
+          </button>
+          <button onClick={signOut} className="dash-link dash-signout" title={collapsed ? "Sign out" : undefined}>
+            <LogoutIcon /><span className="dash-label">Sign out</span>
+          </button>
         </div>
       </aside>
 
-      <div className="lg:ml-64 min-h-screen">
-        <header className="px-4 lg:px-10 pt-6 lg:pt-10 pb-4 flex items-center justify-between gap-4 max-w-6xl safe-top">
-          <div className="flex items-center gap-3 min-w-0">
-            <Image src={logo} alt="" className="brand-logo lg:hidden w-12 h-auto" priority />
-            <div className="min-w-0">
-              <p className="text-sm text-muted/80 font-medium truncate">{greet}</p>
-              <h1 className="text-xl lg:text-3xl font-extrabold tracking-tight leading-tight">{VIEWS[view].title}</h1>
+      <div className={`dash-main ${collapsed ? "collapsed" : ""}`}>
+        <header className="dash-top safe-top">
+          <div className="flex items-center gap-3 lg:gap-4 min-w-0">
+            <button onClick={toggleSidebar} className="dash-menu hidden lg:grid" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>
+              <MenuIcon className={`w-6 h-6 transition-transform ${collapsed ? "rotate-180" : ""}`} />
+            </button>
+            <Image src={logo} alt="" className="brand-logo lg:hidden w-11 h-auto" priority />
+            <div className="min-w-0 flex items-baseline gap-3">
+              <h1 className="font-serif text-xl lg:text-[1.75rem] leading-tight whitespace-nowrap">{VIEWS[view].title}</h1>
+              <p className="hidden 2xl:block text-sm text-muted/70 truncate">{greet}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline lg:hidden text-xs text-muted/70">{sync}</span>
-            <ThemeToggle className="lg:hidden" />
-            {isAdmin && <a href="/admin" className="lg:hidden text-xs font-semibold text-gold px-2">Admin</a>}
-            <button onClick={() => nav("settings")} className="lg:hidden p-2 rounded-xl hover:bg-white/10" aria-label="Settings">
-              <SettingsIcon className="w-6 h-6" />
+          <div className="flex items-center gap-2 sm:gap-3 flex-none">
+            {syncProblem && <span className="hidden md:inline text-xs font-semibold text-flame whitespace-nowrap">{sync}</span>}
+            <span className="dash-date hidden xl:inline">{dateLabel}</span>
+            <ThemeToggle iconOnly className="dash-icon-btn" />
+            <button onClick={() => askPermission(true)} className="dash-icon-btn relative" aria-label={notifyOn ? "Notifications are on" : "Turn on notifications"} title={notifyOn ? "Notifications are on" : "Turn on notifications"}>
+              <BellIcon className="w-5 h-5" />
+              {!notifyOn && <span className="dash-bell-dot" aria-hidden="true" />}
+            </button>
+            <span className="hidden sm:block w-px h-8 bg-[var(--line)]" aria-hidden="true" />
+            <button onClick={() => nav("settings")} className="dash-avatar" aria-label={`Account settings for ${user.email}`} title={`${user.email}${sync ? " · " + sync : ""}`}>
+              {initial}
+            </button>
+            <button onClick={signOut} className="dash-signout-btn hidden sm:inline-flex" aria-label="Sign out">
+              <LogoutIcon className="w-5 h-5" /><span className="hidden xl:inline">Sign out</span>
             </button>
           </div>
         </header>
-        <main className="px-4 lg:px-10 pb-32 lg:pb-12 max-w-6xl">
+        <main className="px-4 lg:px-10 pt-6 lg:pt-8 pb-32 lg:pb-12 max-w-6xl">
           <Page />
         </main>
       </div>
@@ -330,6 +345,12 @@ export function YearApp({ user }: { user: User }) {
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
   );
+}
+
+// Supabase errors are plain objects that log as "{}"; pull out the useful fields.
+function describeError(err: unknown) {
+  const e = err as { message?: string; code?: string; details?: string; hint?: string } | null;
+  return [e?.code, e?.message, e?.details, e?.hint].filter(Boolean).join(" · ") || String(err);
 }
 
 export function Splash() {

@@ -1,7 +1,7 @@
 "use client";
 
 import type { InputHTMLAttributes } from "react";
-import { DAYS, today, uid, yearInfo } from "@/lib/model";
+import { CURRENCY, DAYS, today, uid, yearInfo } from "@/lib/model";
 import type { Goal, Habit, Reminder } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
 
@@ -44,16 +44,14 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
       <>
         <Field label="Goal" name="title" defaultValue={g?.title} required placeholder="e.g. Launch my business" />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Category" name="category" defaultValue={g?.category} placeholder="Money, Health…" list="cats" />
+          <label className="field">
+            <span>Category</span>
+            <select className="input" name="category" defaultValue={g?.category ?? ""}>
+              <option value="">None</option>
+              {[...new Set([...ctx.S.categories, ...(g?.category ? [g.category] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
           <Field label="Deadline" name="deadline" type="date" defaultValue={g?.deadline || yearInfo(ctx.S).end.toLocaleDateString("en-CA")} />
-        </div>
-        <datalist id="cats">
-          {["Money", "Business", "Health", "Learning", "Relationships", "Personal"].map((c) => <option key={c}>{c}</option>)}
-        </datalist>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Unit" name="unit" defaultValue={g?.unit ?? ""} placeholder="$, kg…" />
-          <Field label="Now" name="current" type="number" step="any" defaultValue={g?.current ?? 0} />
-          <Field label="Target" name="target" type="number" step="any" defaultValue={g?.target || ""} placeholder="optional" />
         </div>
         <Area label="Why does this matter?" name="why" defaultValue={g?.why} />
         {!g && <Area label="Plan — one step per line" name="steps" />}
@@ -61,15 +59,14 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
     ),
     submit: (fd) => {
       const data = {
-        title: str(fd, "title"), category: str(fd, "category"), deadline: str(fd, "deadline"), unit: str(fd, "unit"),
-        current: +str(fd, "current") || 0, target: +str(fd, "target") || 0, why: str(fd, "why"),
+        title: str(fd, "title"), category: str(fd, "category"), deadline: str(fd, "deadline"), why: str(fd, "why"),
       };
       if (g) {
         ctx.update((d) => Object.assign(d.goals.find((x) => x.id === g.id)!, data));
         return;
       }
       const steps = str(fd, "steps").split("\n").map((s) => s.trim()).filter(Boolean).map((text) => ({ id: uid(), text, done: false }));
-      const ng: Goal = { id: uid(), createdAt: today(), steps, ...data };
+      const ng: Goal = { id: uid(), createdAt: today(), steps, unit: "", current: 0, target: 0, ...data };
       ctx.update((d) => { d.goals.push(ng); });
       if (!ctx.openGoals.has(ng.id)) ctx.toggleGoal(ng.id);
       ctx.toast("Goal added. Now go get it.");
@@ -149,7 +146,7 @@ export function moneyForm(ctx: YearCtx, type: "in" | "out") {
     title: type === "out" ? "Money out" : "Money in",
     body: (
       <>
-        <Field label={`Amount (${ctx.S.profile.currency})`} name="amount" type="number" required min="0.01" step="any" inputMode="decimal" />
+        <Field label={`Amount (${CURRENCY})`} name="amount" type="number" required min="0.01" step="any" inputMode="decimal" />
         <Field label="What for?" name="note" placeholder={type === "out" ? "e.g. Rent, stock" : "e.g. Client payment, sales"} />
         <Field label="Date" name="date" type="date" defaultValue={today()} required />
       </>

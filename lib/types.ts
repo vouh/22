@@ -45,6 +45,7 @@ export type State = {
   habits: Habit[];
   reminders: Reminder[];
   money: MoneyEntry[];
+  categories: string[];
   fired: Record<string, string>;
 };
 
