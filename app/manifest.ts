@@ -18,6 +18,8 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Today's habits", url: "/?view=today" },
+      { name: "Calendar", url: "/?view=calendar" },
+      { name: "Results", url: "/?view=results" },
       { name: "Log money", url: "/?view=money" },
     ],
   };

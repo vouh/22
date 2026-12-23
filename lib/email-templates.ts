@@ -1,0 +1,68 @@
+// Server-only: branded HTML for emails sent through Resend.
+// Email clients ignore <style> and web fonts, so everything is inline and table-based.
+import { escapeHtml } from "./resend";
+
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app";
+/** Keep in sync with Supabase → Auth → Providers → Email → "Email OTP Expiration". */
+export const CODE_TTL_MIN = 15;
+
+const C = { night: "#0b0603", panel: "#1a0f08", line: "#3a2414", cream: "#FFF5E8", muted: "#bfae9b", gold: "#FFD27A", flame: "#FF9A1F" };
+const SERIF = "Georgia,'Times New Roman',serif";
+const SANS = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** Shared frame: logo, eyebrow, panel with content, footer. */
+function layout({ preheader, eyebrow, body }: { preheader: string; eyebrow: string; body: string }) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"></head>
+<body style="margin:0;padding:0;background:${C.night}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night}">
+<tr><td align="center" style="padding:32px 16px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
+    <tr><td align="center" style="padding-bottom:20px">
+      <img src="${SITE}/brand/logo.png" width="56" alt="22" style="display:block;border:0;width:56px;height:auto">
+    </td></tr>
+    <tr><td style="background:${C.panel};border:1px solid ${C.line};border-radius:20px;padding:32px 28px;background-image:radial-gradient(70% 90% at 100% 0%,rgba(255,154,31,.16),transparent 60%)">
+      <p style="margin:0 0 6px;font-family:${SANS};font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:${C.flame}">${escapeHtml(eyebrow)}</p>
+      ${body}
+    </td></tr>
+    <tr><td align="center" style="padding:20px 8px 0;font-family:${SANS};font-size:12px;line-height:1.6;color:#7d6c5c">
+      <a href="${SITE}" style="color:${C.gold};text-decoration:none">22</a> · one year, one day at a time
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body></html>`;
+}
+
+export function codeEmail(otp: string) {
+  const body = `
+      <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your sign-in code</h1>
+      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code in 22 to finish signing in.</p>
+      <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
+        <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(otp)}</span>
+      </div>
+      <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">It expires in ${CODE_TTL_MIN} minutes. If you didn't try to sign in, you can ignore this email; your account is safe.</p>`;
+  return {
+    subject: `${otp} is your 22 sign-in code`,
+    html: layout({ preheader: `Your code is ${otp}. It expires in ${CODE_TTL_MIN} minutes.`, eyebrow: "Sign in", body }),
+    text: `Your 22 sign-in code: ${otp}\n\nIt expires in ${CODE_TTL_MIN} minutes. If you didn't try to sign in, you can ignore this email.`,
+  };
+}
+
+export function remindersEmail(items: { time: string; title: string }[]) {
+  const rows = items.map((i) => `
+      <tr>
+        <td style="padding:12px 0;border-top:1px solid ${C.line};width:64px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.flame}">${escapeHtml(i.time)}</td>
+        <td style="padding:12px 0;border-top:1px solid ${C.line};font-family:${SANS};font-size:15px;line-height:1.5;color:${C.cream}">${escapeHtml(i.title)}</td>
+      </tr>`).join("");
+  const title = items.length === 1 ? "Time for this" : `${items.length} things due now`;
+  const body = `
+      <h1 style="margin:0 0 18px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">${title}</h1>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+      <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${C.flame};background-image:linear-gradient(135deg,#FFD27A,#FF9A1F 55%,#F07A12);font-family:${SANS};font-size:14px;font-weight:800;color:#1a0c02;text-decoration:none">Open 22</a></div>`;
+  return {
+    subject: items.length === 1 ? `Reminder: ${items[0].title}` : `${items.length} reminders from 22`,
+    html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Reminder", body }),
+    text: items.map((i) => `${i.time}  ${i.title}`).join("\n") + `\n\n${SITE}`,
+  };
+}

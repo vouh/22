@@ -14,10 +14,10 @@ export const Field = ({ label, name, ...input }: FieldProps) => (
   </label>
 );
 
-export const Area = ({ label, name, defaultValue = "" }: { label: string; name: string; defaultValue?: string }) => (
+export const Area = ({ label, name, defaultValue = "", rows = 2 }: { label: string; name: string; defaultValue?: string; rows?: number }) => (
   <label className="field">
     <span>{label}</span>
-    <textarea className="input" name={name} rows={2} defaultValue={defaultValue} />
+    <textarea className="input" name={name} rows={rows} defaultValue={defaultValue} />
   </label>
 );
 
@@ -37,6 +37,18 @@ export const DayPicker = ({ days = [0, 1, 2, 3, 4, 5, 6] }: { days?: number[] })
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
+const stepLines = (fd: FormData) => str(fd, "steps").split("\n").map((s) => s.trim()).filter(Boolean);
+
+function mergeSteps(prev: Goal["steps"], lines: string[]): Goal["steps"] {
+  const unused = [...prev];
+  return lines.map((text) => {
+    const same = unused.findIndex((s) => s.text === text);
+    if (same >= 0) return unused.splice(same, 1)[0];
+    const next = unused.shift();
+    return next ? { ...next, text } : { id: uid(), text, done: false };
+  });
+}
+
 export function goalForm(ctx: YearCtx, g?: Goal) {
   ctx.openModal({
     title: g ? "Edit goal" : "New goal",
@@ -54,18 +66,34 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
           <Field label="Deadline" name="deadline" type="date" defaultValue={g?.deadline || yearInfo(ctx.S).end.toLocaleDateString("en-CA")} />
         </div>
         <Area label="Why does this matter?" name="why" defaultValue={g?.why} />
-        {!g && <Area label="Plan — one step per line" name="steps" />}
+        <Area label="Plan — one step per line" name="steps" rows={5} defaultValue={g?.steps.map((s) => s.text).join("\n")} />
+        {g && (
+          <button type="button" onClick={() => deleteGoal(ctx, g)} className="btn-ghost btn-sm text-red-400">
+            Delete goal
+          </button>
+        )}
       </>
     ),
     submit: (fd) => {
       const data = {
         title: str(fd, "title"), category: str(fd, "category"), deadline: str(fd, "deadline"), why: str(fd, "why"),
       };
+      if (!data.title) { ctx.toast("Give the goal a name."); return false; }
+      const lines = stepLines(fd);
       if (g) {
-        ctx.update((d) => Object.assign(d.goals.find((x) => x.id === g.id)!, data));
+        const found = ctx.S.goals.some((x) => x.id === g.id);
+        if (!found) { ctx.toast("That goal is no longer here."); return false; }
+        ctx.update((d) => {
+          const goal = d.goals.find((x) => x.id === g.id);
+          if (!goal) return;
+          Object.assign(goal, data);
+          goal.steps = mergeSteps(goal.steps, lines);
+        });
+        if (!ctx.openGoals.has(g.id)) ctx.toggleGoal(g.id);
+        ctx.toast("Goal updated.");
         return;
       }
-      const steps = str(fd, "steps").split("\n").map((s) => s.trim()).filter(Boolean).map((text) => ({ id: uid(), text, done: false }));
+      const steps = lines.map((text) => ({ id: uid(), text, done: false }));
       const ng: Goal = { id: uid(), createdAt: today(), steps, unit: "", current: 0, target: 0, ...data };
       ctx.update((d) => { d.goals.push(ng); });
       if (!ctx.openGoals.has(ng.id)) ctx.toggleGoal(ng.id);
@@ -98,6 +126,11 @@ export function habitForm(ctx: YearCtx, h?: Habit) {
           <div className="col-span-2"><Field label="Treat 🎁" name="treat" defaultValue={h?.treat} placeholder="e.g. Pizza night" /></div>
           <Field label="Every N check-ins" name="every" type="number" min={1} defaultValue={h?.every || 7} />
         </div>
+        {h && (
+          <button type="button" onClick={() => deleteHabit(ctx, h)} className="btn-ghost btn-sm text-red-400">
+            Delete habit
+          </button>
+        )}
       </>
     ),
     submit: (fd) => {
@@ -160,4 +193,24 @@ export function moneyForm(ctx: YearCtx, type: "in" | "out") {
 
 export function confirmModal(ctx: YearCtx, title: string, text: string, yes: () => void) {
   ctx.openModal({ title, body: <p className="text-muted">{text}</p>, submit: () => { yes(); }, okLabel: "Delete", danger: true });
+}
+
+export function deleteGoal(ctx: YearCtx, g: Goal) {
+  confirmModal(ctx, "Delete goal?", `“${g.title}” and its plan will be removed. Linked habits stay, unlinked from this goal.`, () => {
+    ctx.update((d) => {
+      d.goals = d.goals.filter((x) => x.id !== g.id);
+      for (const h of d.habits) if (h.goalId === g.id) h.goalId = "";
+    });
+    ctx.toast("Goal deleted.");
+  });
+}
+
+export function deleteHabit(ctx: YearCtx, h: Habit) {
+  confirmModal(ctx, "Delete habit?", `“${h.title}” and its history will be removed.`, () => {
+    ctx.update((d) => {
+      d.habits = d.habits.filter((x) => x.id !== h.id);
+      delete d.fired["h:" + h.id];
+    });
+    ctx.toast("Habit deleted.");
+  });
 }

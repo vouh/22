@@ -45,6 +45,42 @@ export function Settings() {
       </section>
 
       <section className="card space-y-4">
+        <h3 className="eyebrow">Reminder emails</h3>
+        {S.notifyEmails.length ? (
+          <ul className="divide-y divide-[var(--line)]">
+            {S.notifyEmails.map((em) => (
+              <li key={em} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="truncate">{em}</span>
+                <button
+                  onClick={() => update((d) => { d.notifyEmails = d.notifyEmails.filter((x) => x !== em); })}
+                  className="p-1 rounded-full text-muted/50 hover:text-red-400" aria-label={`Remove ${em}`}
+                ><CloseIcon className="w-3.5 h-3.5" /></button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted/60">No addresses — reminders won&apos;t be emailed</p>
+        )}
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const input = e.currentTarget.elements.namedItem("email") as HTMLInputElement;
+            const em = input.value.trim().toLowerCase();
+            if (!input.checkValidity() || !em) { toast("Enter a valid email address."); return; }
+            if (S.notifyEmails.includes(em)) { toast(`${em} is already on the list.`); return; }
+            if (S.notifyEmails.length >= 20) { toast("You can add up to 20 addresses."); return; }
+            update((d) => { d.notifyEmails.push(em); });
+            input.value = "";
+            input.focus();
+          }}
+        >
+          <input name="email" type="email" className="input text-sm" placeholder="name@example.com" aria-label="Reminder email address" required />
+          <button className="btn btn-sm">Add</button>
+        </form>
+      </section>
+
+      <section className="card space-y-4">
         <h3 className="eyebrow">Password</h3>
         <p className="font-medium truncate">{user.email}</p>
         <button

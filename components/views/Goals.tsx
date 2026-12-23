@@ -2,7 +2,8 @@
 
 import { DAY, fromKey, goalProgress, today, uid } from "@/lib/model";
 import type { Goal } from "@/lib/types";
-import { confirmModal, goalForm } from "../forms";
+import { deleteGoal, goalForm } from "../forms";
+import { TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 function GoalCard({ g }: { g: Goal }) {
@@ -12,11 +13,15 @@ function GoalCard({ g }: { g: Goal }) {
   const open = openGoals.has(g.id);
   const doneSteps = g.steps.filter((s) => s.done).length;
   const daysLeft = g.deadline ? Math.ceil((+fromKey(g.deadline) - +fromKey(today())) / DAY) : null;
-  const inGoal = (fn: (goal: Goal) => void) => update((d) => fn(d.goals.find((x) => x.id === g.id)!));
+  const inGoal = (fn: (goal: Goal) => void) => update((d) => {
+    const goal = d.goals.find((x) => x.id === g.id);
+    if (goal) fn(goal);
+  });
 
   return (
     <article className="card">
-      <button onClick={() => toggleGoal(g.id)} className="w-full text-left" aria-expanded={open}>
+      <div className="flex items-start gap-2">
+      <button onClick={() => toggleGoal(g.id)} className="flex-1 min-w-0 text-left" aria-expanded={open}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {g.category && <p className="eyebrow mb-2">{g.category}</p>}
@@ -30,15 +35,35 @@ function GoalCard({ g }: { g: Goal }) {
           {daysLeft !== null ? ` · ${daysLeft >= 0 ? daysLeft + " days" : "Overdue"}` : ""}
         </p>
       </button>
+      <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-none" aria-label={`Edit ${g.title}`} title="Edit goal">
+        Edit
+      </button>
+      <button onClick={() => deleteGoal(ctx, g)} className="-mr-1 p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${g.title}`} title="Delete goal">
+        <TrashIcon className="w-4 h-4" />
+      </button>
+      </div>
 
       {open && (
         <div className="mt-5 border-t border-[var(--line)] pt-5">
           {g.why && <p className="font-serif italic text-muted/80 mb-4">{g.why}</p>}
+          <p className="text-xs text-muted/60 mb-3">Click a step to edit it. Press Enter or click away to save.</p>
           <ol className="space-y-2">
             {g.steps.map((s, i) => (
               <li key={s.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={s.done} onChange={() => toggleStep(g.id, s.id)} className="w-5 h-5 accent-flame" aria-label={`Step ${i + 1}`} />
-                <span className={`flex-1 text-sm ${s.done ? "line-through text-muted/50" : ""}`}>{s.text}</span>
+                <input
+                  key={s.text} defaultValue={s.text} aria-label={`Step ${i + 1} text`} title="Click to edit"
+                  className={`flex-1 min-w-0 bg-transparent text-sm rounded-md px-1.5 py-1 -mx-1.5 outline-none border border-transparent hover:border-[var(--line)] focus:border-flame focus:no-underline ${s.done ? "line-through text-muted/50" : ""}`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") { e.currentTarget.value = s.text; e.currentTarget.blur(); }
+                  }}
+                  onBlur={(e) => {
+                    const text = e.currentTarget.value.trim();
+                    if (!text) { e.currentTarget.value = s.text; return; }
+                    if (text !== s.text) inGoal((x) => { x.steps.find((y) => y.id === s.id)!.text = text; });
+                  }}
+                />
                 <button
                   onClick={() => i > 0 && inGoal((x) => { [x.steps[i - 1], x.steps[i]] = [x.steps[i], x.steps[i - 1]]; })}
                   className="text-muted/40 hover:text-cream px-1" aria-label="Move up"
@@ -65,7 +90,7 @@ function GoalCard({ g }: { g: Goal }) {
           <div className="flex gap-2 mt-4">
             <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-1">Edit</button>
             <button
-              onClick={() => confirmModal(ctx, "Delete goal?", `“${g.title}” and its plan will be removed.`, () => update((d) => { d.goals = d.goals.filter((x) => x.id !== g.id); }))}
+              onClick={() => deleteGoal(ctx, g)}
               className="btn-ghost btn-sm text-red-400"
             >Delete</button>
           </div>

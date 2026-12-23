@@ -1,14 +1,14 @@
 "use client";
 
-import { addDays, dayList, fmtDate, pct, scheduled, streak, today, treatInfo } from "@/lib/model";
-import { notifPermission } from "@/lib/notify";
+import { addDays, dayList, pct, scheduled, streak, today, treatInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { confirmModal, habitForm, reminderForm } from "../forms";
+import { deleteHabit, habitForm } from "../forms";
+import { TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 function HabitCard({ h }: { h: Habit }) {
   const ctx = useYear();
-  const { S, claimTreat, update } = ctx;
+  const { S, claimTreat } = ctx;
   const t = treatInfo(h);
   const g = S.goals.find((x) => x.id === h.goalId);
   const k = today();
@@ -25,7 +25,12 @@ function HabitCard({ h }: { h: Habit }) {
             {g ? ` · ${g.title}` : ""}
           </p>
         </div>
-        <span className="font-serif text-2xl text-flame" title="Current streak">{streak(h)}</span>
+        <div className="flex items-start gap-1 flex-none">
+          <span className="font-serif text-2xl text-flame" title="Current streak">{streak(h)}</span>
+          <button onClick={() => deleteHabit(ctx, h)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${h.title}`} title="Delete habit">
+            <TrashIcon className="w-4 h-4" />
+          </button>
+        </div>
       </div>
       <div className="grid gap-1 mt-5" style={{ gridTemplateColumns: "repeat(14,1fr)" }}>
         {days.map((d) => (
@@ -49,7 +54,7 @@ function HabitCard({ h }: { h: Habit }) {
       <div className="flex gap-2 mt-5">
         <button onClick={() => habitForm(ctx, h)} className="btn-ghost btn-sm flex-1">Edit</button>
         <button
-          onClick={() => confirmModal(ctx, "Delete habit?", `“${h.title}” and its history will be removed.`, () => update((d) => { d.habits = d.habits.filter((x) => x.id !== h.id); }))}
+          onClick={() => deleteHabit(ctx, h)}
           className="btn-ghost btn-sm text-red-400"
         >Delete</button>
       </div>
@@ -57,24 +62,9 @@ function HabitCard({ h }: { h: Habit }) {
   );
 }
 
-function NotifBanner() {
-  const { askPermission } = useYear();
-  const perm = notifPermission();
-  if (perm === "unsupported") return <p className="text-sm text-muted/60 mb-3">Notifications aren&apos;t supported in this browser.</p>;
-  if (perm === "granted") return null;
-  return (
-    <div className="card mb-3 flex items-center gap-3">
-      <p className="flex-1 text-sm text-muted/80">
-        {perm === "denied" ? "Notifications are blocked in browser settings." : "Notifications are off."}
-      </p>
-      {perm === "default" && <button onClick={() => askPermission(true)} className="btn btn-sm">Turn on</button>}
-    </div>
-  );
-}
-
 export function Habits() {
   const ctx = useYear();
-  const { S, update } = ctx;
+  const { S } = ctx;
   return (
     <>
       <div className="flex items-center justify-between gap-3 mb-6">
@@ -85,31 +75,6 @@ export function Habits() {
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">{S.habits.map((h) => <HabitCard key={h.id} h={h} />)}</div>
       ) : (
         <div className="card empty">No habits yet</div>
-      )}
-
-      <div className="flex items-baseline justify-between mt-12 mb-4">
-        <h2 className="font-serif text-xl">Reminders</h2>
-        <button onClick={() => reminderForm(ctx)} className="quiet-link">+ Add</button>
-      </div>
-      <NotifBanner />
-      {S.reminders.length ? (
-        <div className="grid md:grid-cols-2 gap-2">
-          {S.reminders.map((r) => (
-            <div key={r.id} className="card flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <p className={`font-medium ${r.enabled ? "" : "text-muted/40"}`}>{r.title}</p>
-                <p className="text-xs text-muted/60 mt-0.5">{r.time} · {r.date ? fmtDate(r.date) : dayList(r.days)}</p>
-              </div>
-              <button onClick={() => update((d) => { const x = d.reminders.find((y) => y.id === r.id)!; x.enabled = !x.enabled; })} className="btn-ghost btn-sm">
-                {r.enabled ? "On" : "Off"}
-              </button>
-              <button onClick={() => reminderForm(ctx, r)} className="text-muted/60 px-1" aria-label="Edit">✎</button>
-              <button onClick={() => update((d) => { d.reminders = d.reminders.filter((x) => x.id !== r.id); })} className="text-muted/40 hover:text-red-400 px-1" aria-label="Delete">✕</button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="card empty">No reminders yet</div>
       )}
     </>
   );

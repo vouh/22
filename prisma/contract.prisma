@@ -1,0 +1,41 @@
+// use prisma-8
+
+capabilities {
+  +postgres17
+  +postgresDriver
+}
+
+/// One row per signed-in user. The JSON `state` holds goals, habits, reminders and money.
+model Year22 {
+  userId    Uuid                 @id @map("user_id")
+  email     String?
+  state     Jsonb
+  updatedAt DateTime(precision: 6) @default(now()) @map("updated_at")
+
+  @@map("year22")
+  @@rls
+}
+
+policy_all year22_own_row {
+  target    = Year22
+  roles     = [authenticated]
+  using     = sql`(( SELECT auth.uid() AS uid) = user_id)`
+  withCheck = sql`(( SELECT auth.uid() AS uid) = user_id)`
+  @@map("own row")
+}
+
+/// One row per reminder emailed per day, so a reminder is never sent twice.
+model Year22ReminderSend {
+  userId  Uuid                 @map("user_id")
+  itemKey String               @map("item_key")
+  day     Date
+  sentAt  DateTime(precision: 6) @default(now()) @map("sent_at")
+
+  @@id([userId, itemKey, day])
+  @@map("year22_reminder_sends")
+  @@rls
+}
+
+namespace unbound {
+  role authenticated {}
+}

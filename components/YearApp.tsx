@@ -8,26 +8,32 @@ import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
-import { BellIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
 import { Habits } from "./views/Habits";
+import { Reminders } from "./views/Reminders";
 import { Money } from "./views/Money";
 import { Settings } from "./views/Settings";
+import { Calendar } from "./views/Calendar";
+import { Results } from "./views/Results";
 import { Today } from "./views/Today";
 import { YearContext, type ModalSpec, type YearCtx } from "./YearContext";
 import { ThemeToggle } from "./Theme";
 
-const VIEWS: Record<View, { title: string; short: string; Icon: ComponentType<{ className?: string }>; Page: ComponentType }> = {
-  today: { title: "Today", short: "Today", Icon: HomeIcon, Page: Today },
-  goals: { title: "Goals & plans", short: "Goals", Icon: GoalIcon, Page: Goals },
-  habits: { title: "Habits & reminders", short: "Habits", Icon: HabitIcon, Page: Habits },
-  money: { title: "The million tracker", short: "Money", Icon: MoneyIcon, Page: Money },
-  settings: { title: "Settings", short: "Settings", Icon: SettingsIcon, Page: Settings },
+const VIEWS: Record<View, { title: string; short: string; side: string; Icon: ComponentType<{ className?: string }>; Page: ComponentType }> = {
+  today: { title: "Today", short: "Today", side: "Today", Icon: HomeIcon, Page: Today },
+  calendar: { title: "Calendar", short: "Cal", side: "Calendar", Icon: CalendarIcon, Page: Calendar },
+  results: { title: "Results", short: "Stats", side: "Results", Icon: ResultsIcon, Page: Results },
+  goals: { title: "Goals & plans", short: "Goals", side: "Goals", Icon: GoalIcon, Page: Goals },
+  habits: { title: "Habits", short: "Habits", side: "Habits", Icon: HabitIcon, Page: Habits },
+  reminders: { title: "Reminders", short: "Remind", side: "Reminders", Icon: BellIcon, Page: Reminders },
+  money: { title: "The million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
+  settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
 };
-const SIDE: View[] = ["today", "goals", "habits", "money"];
-const BOTTOM: View[] = ["today", "goals", "habits", "money"];
+const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "reminders", "money"];
+const BOTTOM: View[] = ["today", "calendar", "results", "goals", "habits", "reminders", "money"];
 
 export function YearApp({ user }: { user: User }) {
   const toast = useToast();
@@ -78,22 +84,22 @@ export function YearApp({ user }: { user: User }) {
     return next;
   }, [replaceState]);
 
-  const markHabit = useCallback((id: string, force?: boolean) => {
-    const k = today();
+  const markHabit = useCallback((id: string, force?: boolean, day = today()) => {
+    if (day > today()) return;
     const prev = Sref.current?.habits.find((x) => x.id === id);
     if (!prev) return;
-    const was = !!prev.log[k];
+    const was = !!prev.log[day];
     const now = force ?? !was;
     const next = update((d) => {
       const h = d.habits.find((x) => x.id === id)!;
-      if (now) h.log[k] = true; else delete h.log[k];
+      if (now) h.log[day] = true; else delete h.log[day];
     });
     if (!now || was) return;
     const h = next.habits.find((x) => x.id === id)!;
     const t = treatInfo(h);
     if (h.treat && t.done % t.every === 0) { confetti(); toast(`🎁 Treat unlocked: ${h.treat}!`); return; }
-    const due = next.habits.filter((x) => scheduled(x, k));
-    if (due.length && due.every((x) => x.log[k])) { confetti(); toast("Perfect day. Every habit done. 💚"); return; }
+    const due = next.habits.filter((x) => scheduled(x, day));
+    if (due.length && due.every((x) => x.log[day])) { confetti(); toast("Perfect day. Every habit done. 💚"); return; }
     const st = streak(h);
     toast(st > 1 ? `🔥 ${st} day streak!` : "Done. One step closer.");
   }, [update, toast]);
@@ -132,7 +138,6 @@ export function YearApp({ user }: { user: User }) {
       if (r.date ? r.date !== k : !r.days.includes(dow(k))) continue;
       next.fired[fk] = k;
       due.push(() => notify("⏰ " + r.title, "Reminder from 22", fk));
-      if (r.date) r.enabled = false;
     }
     if (due.length) { replaceState(next); due.forEach((f) => f()); }
   }, [replaceState]);
@@ -164,6 +169,12 @@ export function YearApp({ user }: { user: User }) {
         return;
       }
       if (!alive) return;
+      // Email reminders are sent server-side, so remember this device's timezone.
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && data.profile.timezone !== tz) {
+        data.profile.timezone = tz;
+        saveState(user, data).catch((err) => console.warn("[22] timezone save failed:", describeError(err)));
+      }
       setLoadError("");
       Sref.current = data;
       setS(data);
@@ -276,8 +287,7 @@ export function YearApp({ user }: { user: User }) {
         </div>
         <nav className="dash-nav">
           {SIDE.map((id) => {
-            const { Icon, short } = VIEWS[id];
-            const label = id === "money" ? "Million tracker" : short;
+            const { Icon, side: label } = VIEWS[id];
             return (
               <button key={id} onClick={() => nav(id)} className={`dash-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined} title={collapsed ? label : undefined}>
                 <Icon /><span className="dash-label">{label}</span>
@@ -330,7 +340,7 @@ export function YearApp({ user }: { user: User }) {
       </div>
 
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 safe-bottom">
-        <div className="max-w-xl mx-auto m-3 bg-panel/90 backdrop-blur-xl border border-white/10 text-cream rounded-2xl shadow-xl shadow-black/50 grid grid-cols-4 p-1.5">
+        <div className="max-w-xl mx-auto m-3 bg-panel/90 backdrop-blur-xl border border-white/10 text-cream rounded-2xl shadow-xl shadow-black/50 grid grid-cols-7 p-1.5">
           {BOTTOM.map((id) => {
             const { Icon, short } = VIEWS[id];
             return (

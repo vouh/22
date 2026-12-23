@@ -37,7 +37,7 @@ export type Reminder = {
 
 export type MoneyEntry = { id: string; type: "in" | "out"; amount: number; note: string; date: string };
 
-export type Profile = { name: string; birthday: string; currency: string; target: number };
+export type Profile = { name: string; birthday: string; currency: string; target: number; timezone: string };
 
 export type State = {
   profile: Profile;
@@ -46,9 +46,11 @@ export type State = {
   reminders: Reminder[];
   money: MoneyEntry[];
   categories: string[];
+  /** Where reminder emails are sent. Empty means no emails. */
+  notifyEmails: string[];
   fired: Record<string, string>;
 };
 
 export type User = { id: string; email: string };
 
-export type View = "today" | "goals" | "habits" | "money" | "settings";
+export type View = "today" | "calendar" | "results" | "goals" | "habits" | "reminders" | "money" | "settings";

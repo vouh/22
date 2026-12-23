@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { goalProgress, scheduled, streak, today, treatInfo, yearInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { goalForm, habitForm } from "../forms";
-import { CheckIcon } from "../icons";
+import { CheckInModal } from "../CheckIn";
+import { deleteGoal, deleteHabit, goalForm, habitForm } from "../forms";
+import { CheckIcon, TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
@@ -23,7 +25,8 @@ function SectionHead({ title, action, onAction }: { title: string; action: strin
 }
 
 export function HabitRow({ h }: { h: Habit }) {
-  const { markHabit } = useYear();
+  const ctx = useYear();
+  const { markHabit } = ctx;
   const done = !!h.log[today()];
   const st = streak(h);
   const meta = [st ? `${st}-day streak` : "", h.remind && h.time ? h.time : ""].filter(Boolean).join(" · ");
@@ -36,6 +39,9 @@ export function HabitRow({ h }: { h: Habit }) {
         <p className={`font-medium ${done ? "line-through text-muted/50" : ""}`}>{h.title}</p>
         {meta && <p className="text-xs text-muted/60 mt-0.5">{meta}</p>}
       </div>
+      <button onClick={() => deleteHabit(ctx, h)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${h.title}`} title="Delete habit">
+        <TrashIcon className="w-4 h-4" />
+      </button>
     </div>
   );
 }
@@ -43,6 +49,7 @@ export function HabitRow({ h }: { h: Habit }) {
 export function Today() {
   const ctx = useYear();
   const { S, nav, claimTreat, toggleStep } = ctx;
+  const [checkIn, setCheckIn] = useState(false);
   const y = yearInfo(S);
   const k = today();
   const habits = S.habits.filter((h) => scheduled(h, k));
@@ -71,7 +78,13 @@ export function Today() {
 
       <div className="grid lg:grid-cols-5 gap-8 mt-10">
         <section className="lg:col-span-3">
-          <SectionHead title="Today" action="+ Add" onAction={() => habitForm(ctx)} />
+          <div className="flex items-baseline justify-between mb-4 gap-3">
+            <h2 className="font-serif text-xl">Today</h2>
+            <div className="flex items-center gap-4">
+              <button onClick={() => setCheckIn(true)} className="btn btn-sm">Check in</button>
+              <button onClick={() => habitForm(ctx)} className="quiet-link">+ Add</button>
+            </div>
+          </div>
           {habits.length ? (
             <div className="space-y-2">{habits.map((h) => <HabitRow key={h.id} h={h} />)}</div>
           ) : (
@@ -101,10 +114,13 @@ export function Today() {
                 {steps.map(({ g, s }) => (
                   <div key={s.id} className="card flex items-center gap-4">
                     <button onClick={() => toggleStep(g.id, s.id)} className="check" aria-label="Mark step done"><CheckIcon /></button>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="font-medium">{s.text}</p>
                       <p className="text-xs text-muted/60 mt-0.5">{g.title}</p>
                     </div>
+                    <button onClick={() => deleteGoal(ctx, g)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${g.title}`} title="Delete goal">
+                      <TrashIcon className="w-4 h-4" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -117,6 +133,7 @@ export function Today() {
           </section>
         </div>
       </div>
+      {checkIn && <CheckInModal day={k} onClose={() => setCheckIn(false)} />}
     </>
   );
 }

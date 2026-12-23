@@ -27,8 +27,21 @@ export async function saveState(u: User, state: State) {
   if (error) throw error;
 }
 
-export const signIn = async (email: string, password: string) => {
-  const { error } = await client().auth.signInWithPassword({ email, password });
+/** Sign-in lasts this long; after that the code is asked for again. */
+export const SESSION_MS = 3 * 60 * 60 * 1000;
+export const sessionMsLeft = (lastSignInAt?: string) =>
+  lastSignInAt ? Date.parse(lastSignInAt) + SESSION_MS - Date.now() : 0;
+
+/** Steps 1–2: the server checks the password and emails a one-time code via Resend. */
+export async function sendCode(email: string, password: string) {
+  client();
+  const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+}
+
+/** Step 3: the code starts the real session. */
+export const verifyCode = async (email: string, token: string) => {
+  const { error } = await client().auth.verifyOtp({ email, token, type: "email" });
   if (error) throw error;
 };
 
@@ -45,7 +58,8 @@ export const updatePassword = async (password: string) => {
 };
 
 export function authMessage(err: unknown) {
-  const e = err as { code?: string; message?: string };
+  const e = err as { code?: string; message?: string; detail?: string };
+  if (e?.code === "code_send_failed" && e.detail) return `Couldn't send the code email: ${e.detail}`;
   return (
     ({
       invalid_credentials: "Wrong email or password.",
@@ -59,6 +73,9 @@ export function authMessage(err: unknown) {
       over_email_send_rate_limit: "Too many emails sent. Wait a minute and try again.",
       signup_disabled: "New sign-ups are turned off for 22.",
       same_password: "Pick a password that's different from your old one.",
+      otp_expired: "That code is wrong or has expired. Send a new one.",
+      otp_disabled: "Email codes are turned off in Supabase Auth settings.",
+      code_send_failed: "Couldn't send the code email. Try again in a moment.",
       not_configured: "Sign-in isn't set up yet: add the Supabase keys to .env.local.",
     } as Record<string, string>)[e?.code ?? ""] ||
     (e?.message === "Failed to fetch" ? "No internet connection. Check it and try again." : null) ||

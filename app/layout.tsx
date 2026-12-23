@@ -8,6 +8,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakart
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app"),
   title: "22",
   description: "22 — the year of the first million. Goals, plans, habits and treats.",
   icons: { icon: [{ url: "/brand/favicon-32.png", sizes: "32x32" }, { url: "/brand/icon-192.png", sizes: "192x192" }], apple: "/brand/apple-icon.png" },

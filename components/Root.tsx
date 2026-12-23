@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { configured, supabase } from "@/lib/supabase";
+import { configured, sessionMsLeft, supabase } from "@/lib/supabase";
 import type { User } from "@/lib/types";
 import { AuthDialog } from "./AuthDialog";
 import { Landing, type AuthMode } from "./Landing";
@@ -15,16 +15,27 @@ export function Root() {
 
   useEffect(() => {
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
-    if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      const u = session?.user;
+    const sb = supabase;
+    if (!sb) return;
+    let expiry: number | undefined;
+    // Sign this device out once 3 hours have passed since the code was entered.
+    // (Deferred: Supabase calls must not run inside the auth callback.)
+    const expireIn = (ms: number) => window.setTimeout(() => { void sb.auth.signOut({ scope: "local" }); }, ms);
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+      window.clearTimeout(expiry);
+      let u = session?.user;
+      if (u && event !== "PASSWORD_RECOVERY") {
+        const left = sessionMsLeft(u.last_sign_in_at);
+        if (left <= 0) u = undefined;
+        expiry = expireIn(Math.max(0, left));
+      }
       // Keep the same object while the account is unchanged, so token refreshes don't reload data.
       setUser((prev) => (u ? (prev?.id === u.id ? prev : { id: u.id, email: u.email ?? "" }) : null));
       if (event === "PASSWORD_RECOVERY") setAuth("recovery");
       else if (u && event === "SIGNED_IN") setAuth((m) => (m === "recovery" ? m : null));
       setReady(true);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };
   }, []);
 
   return (

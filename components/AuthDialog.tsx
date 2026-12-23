@@ -2,11 +2,14 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { authMessage, configured, resetPassword, signIn, updatePassword } from "@/lib/supabase";
+import { authMessage, configured, resetPassword, sendCode, updatePassword, verifyCode } from "@/lib/supabase";
 import logo from "@/public/brand/logo.png";
 import { CloseIcon } from "./icons";
 import type { AuthMode } from "./Landing";
 import { useToast } from "./Toast";
+
+const CODE_LEN = 6;
+const RESEND_WAIT = 30; // seconds before "Send a new code" unlocks
 
 const COPY: Record<AuthMode, { title: string; hint?: string; button: string; busy: string }> = {
   signin: { title: "Sign in", button: "Sign in", busy: "Signing in…" },
@@ -22,6 +25,12 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [codeFor, setCodeFor] = useState(""); // email a sign-in code was sent to
+  const [code, setCode] = useState("");
+  const pending = useRef(""); // password, kept only to resend the code
+  const [wait, setWait] = useState(0);
+  const [codeFocus, setCodeFocus] = useState(false);
+  const codeRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
   const hasEmail = mode !== "recovery";
@@ -30,10 +39,39 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
   const copy = COPY[mode];
 
   useEffect(() => {
-    (hasEmail ? emailRef : pwRef).current?.focus();
-  }, [hasEmail, mode]);
+    (codeFor ? codeRef : hasEmail ? emailRef : pwRef).current?.focus();
+  }, [hasEmail, mode, codeFor]);
 
-  const switchMode = (m: AuthMode) => { setError(""); onMode(m); };
+  const switchMode = (m: AuthMode) => { setError(""); setCodeFor(""); setCode(""); pending.current = ""; onMode(m); };
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  async function verify(token: string) {
+    if (token.length !== CODE_LEN) return setError(`Enter the ${CODE_LEN}-digit code from the email.`);
+    setBusy(true);
+    setError("");
+    try { await verifyCode(codeFor, token); }
+    catch (err) { setError(authMessage(err)); setCode(""); setBusy(false); codeRef.current?.focus(); }
+  }
+
+  function typeCode(value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, CODE_LEN);
+    setCode(digits);
+    if (error) setError("");
+    if (digits.length === CODE_LEN && !busy) verify(digits);
+  }
+
+  async function resend() {
+    setBusy(true);
+    setError("");
+    try { await sendCode(codeFor, pending.current); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
+    catch (err) { setError(authMessage(err)); }
+    finally { setBusy(false); }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -53,7 +91,7 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
     setBusy(true);
     setError("");
     try {
-      if (mode === "signin") await signIn(clean, password);
+      if (mode === "signin") { await sendCode(clean, password); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(clean); }
       else if (mode === "forgot") { await resetPassword(clean); toast(`If that account exists, a reset link is on its way to ${clean}.`); switchMode("signin"); }
       else if (mode === "recovery") { await updatePassword(password); toast("Password updated. You're in."); onClose(); }
     } catch (err) {
@@ -64,6 +102,60 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
       setConfirm("");
     }
   }
+
+  if (codeFor) return (
+    <section
+      className="fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <form onSubmit={(e) => { e.preventDefault(); verify(code); }} className="card-dark otp-card relative w-full max-w-[22rem] shadow-2xl shadow-black/40 !px-6 !pt-7 !pb-5" noValidate>
+        <button type="button" onClick={onClose} className="absolute right-3 top-3 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
+          <CloseIcon className="w-4 h-4" />
+        </button>
+        <div className="flex flex-col items-center text-center">
+          <div className="otp-badge" aria-hidden>
+            <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" />
+            </svg>
+          </div>
+          <p className="eyebrow mt-4">Step 2 of 2</p>
+          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight">Check your email</h1>
+          <p className="text-sm text-muted/75 mt-2 leading-relaxed">
+            We sent a {CODE_LEN}-digit code to<br /><span className="font-semibold text-cream break-all">{codeFor}</span>
+          </p>
+        </div>
+
+        <label className="otp-row mt-6" onClick={() => codeRef.current?.focus()}>
+          <input
+            ref={codeRef} className="otp-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d*"
+            aria-label={`${CODE_LEN}-digit sign-in code`} maxLength={CODE_LEN} value={code} disabled={busy}
+            onChange={(e) => typeCode(e.target.value)} onFocus={() => setCodeFocus(true)} onBlur={() => setCodeFocus(false)}
+          />
+          {Array.from({ length: CODE_LEN }, (_, i) => (
+            <span
+              key={i} aria-hidden
+              className={`otp-box${code[i] ? " filled" : ""}${codeFocus && i === Math.min(code.length, CODE_LEN - 1) ? " active" : ""}${error ? " bad" : ""}`}
+            >
+              {code[i] ?? ""}
+            </span>
+          ))}
+        </label>
+
+        {error && <p className="mt-3 text-xs font-semibold text-red-400 bg-red-500/10 rounded-lg px-3 py-2 text-center" role="alert">{error}</p>}
+        <button className="btn w-full mt-5 py-2.5" disabled={busy || code.length !== CODE_LEN}>{busy ? "Checking…" : "Verify & sign in"}</button>
+
+        <p className="mt-4 text-center text-xs text-muted/70">
+          Didn&apos;t get it?{" "}
+          {wait > 0
+            ? <span className="tabular-nums">Resend in {wait}s</span>
+            : <button type="button" onClick={resend} disabled={busy} className="quiet-link !text-xs">Send a new code</button>}
+        </p>
+        <div className="mt-4 pt-4 border-t border-white/10 text-center">
+          <button type="button" onClick={() => switchMode("signin")} className="text-xs font-semibold text-muted/70 hover:text-flame">← Use a different email</button>
+        </div>
+      </form>
+    </section>
+  );
 
   return (
     <section
