@@ -8,7 +8,7 @@ import { CloseIcon } from "./icons";
 import type { AuthMode } from "./Landing";
 import { useToast } from "./Toast";
 
-const CODE_LEN = 6;
+const DEFAULT_CODE_LEN = 6;
 const RESEND_WAIT = 30; // seconds before "Send a new code" unlocks
 
 const COPY: Record<AuthMode, { title: string; hint?: string; button: string; busy: string }> = {
@@ -27,6 +27,7 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
   const [busy, setBusy] = useState(false);
   const [codeFor, setCodeFor] = useState(""); // email a sign-in code was sent to
   const [code, setCode] = useState("");
+  const [CODE_LEN, setCodeLen] = useState(DEFAULT_CODE_LEN); // digits in the code Supabase actually sent
   const pending = useRef(""); // password, kept only to resend the code
   const [wait, setWait] = useState(0);
   const [codeFocus, setCodeFocus] = useState(false);
@@ -68,7 +69,7 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
   async function resend() {
     setBusy(true);
     setError("");
-    try { await sendCode(codeFor, pending.current); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
+    try { setCodeLen(await sendCode(codeFor, pending.current)); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
     catch (err) { setError(authMessage(err)); }
     finally { setBusy(false); }
   }
@@ -91,7 +92,7 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
     setBusy(true);
     setError("");
     try {
-      if (mode === "signin") { await sendCode(clean, password); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(clean); }
+      if (mode === "signin") { setCodeLen(await sendCode(clean, password)); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(clean); }
       else if (mode === "forgot") { await resetPassword(clean); toast(`If that account exists, a reset link is on its way to ${clean}.`); switchMode("signin"); }
       else if (mode === "recovery") { await updatePassword(password); toast("Password updated. You're in."); onClose(); }
     } catch (err) {
@@ -118,14 +119,12 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
               <rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" />
             </svg>
           </div>
-          <p className="eyebrow mt-4">Step 2 of 2</p>
-          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight">Check your email</h1>
-          <p className="text-sm text-muted/75 mt-2 leading-relaxed">
+          <p className="text-sm text-muted/75 mt-4 leading-relaxed">
             We sent a {CODE_LEN}-digit code to<br /><span className="font-semibold text-cream break-all">{codeFor}</span>
           </p>
         </div>
 
-        <label className="otp-row mt-6" onClick={() => codeRef.current?.focus()}>
+        <label className="otp-row mt-6" style={{ "--otp-len": CODE_LEN, gap: CODE_LEN > 6 ? ".35rem" : undefined } as React.CSSProperties} onClick={() => codeRef.current?.focus()}>
           <input
             ref={codeRef} className="otp-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d*"
             aria-label={`${CODE_LEN}-digit sign-in code`} maxLength={CODE_LEN} value={code} disabled={busy}

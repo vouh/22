@@ -4,7 +4,7 @@ import { escapeHtml } from "./resend";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app";
 /** Keep in sync with Supabase → Auth → Providers → Email → "Email OTP Expiration". */
-export const CODE_TTL_MIN = 15;
+export const CODE_TTL_MIN = 10;
 
 const C = { night: "#0b0603", panel: "#1a0f08", line: "#3a2414", cream: "#FFF5E8", muted: "#bfae9b", gold: "#FFD27A", flame: "#FF9A1F" };
 const SERIF = "Georgia,'Times New Roman',serif";

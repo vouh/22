@@ -33,10 +33,12 @@ export const sessionMsLeft = (lastSignInAt?: string) =>
   lastSignInAt ? Date.parse(lastSignInAt) + SESSION_MS - Date.now() : 0;
 
 /** Steps 1–2: the server checks the password and emails a one-time code via Resend. */
-export async function sendCode(email: string, password: string) {
+export async function sendCode(email: string, password: string): Promise<number> {
   client();
   const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+  const { length } = (await res.json().catch(() => ({}))) as { length?: number };
+  return typeof length === "number" && length > 0 ? length : 6;
 }
 
 /** Step 3: the code starts the real session. */
@@ -48,7 +50,8 @@ export const verifyCode = async (email: string, token: string) => {
 export const signOut = () => client().auth.signOut();
 
 export const resetPassword = async (email: string) => {
-  const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+  // Always send people to the live site, even when the reset was requested from localhost.
+  const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app" });
   if (error) throw error;
 };
 

@@ -1,12 +1,12 @@
 # Free Supabase projects pause after 7 days without activity. This runs a tiny
-# read against the database every 3 days so the project stays awake.
+# read against the database every day so the project stays awake.
 # Needs repository secrets SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY
 # (the same values as NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).
 name: Supabase keep-alive
 
 on:
   schedule:
-    - cron: "17 6 */3 * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 jobs:

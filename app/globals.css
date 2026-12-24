@@ -177,7 +177,7 @@ button:not(:disabled) { cursor: pointer; }
   display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 1rem; color: var(--gold);
   background: color-mix(in srgb, var(--flame) 14%, transparent); border: 1px solid color-mix(in srgb, var(--flame) 30%, transparent);
 }
-.otp-row { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; cursor: text; }
+.otp-row { position: relative; display: grid; grid-template-columns: repeat(var(--otp-len, 6), 1fr); gap: .5rem; cursor: text; }
 .otp-input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; caret-color: transparent; }
 .otp-box {
   display: grid; place-items: center; aspect-ratio: 4 / 5; border-radius: .8rem;

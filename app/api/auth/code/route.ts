@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     const otp = data.properties.email_otp;
 
     await sendEmail({ to: [email], ...codeEmail(otp) });
-    return Response.json({ ok: true });
+    // Length is set in Supabase (Auth → Email → "Email OTP Length"); the UI sizes its boxes from this.
+    return Response.json({ ok: true, length: otp.length });
   } catch (err) {
     console.error("[22] sign-in code failed", err);
     // Show the real cause locally; keep server details out of production responses.

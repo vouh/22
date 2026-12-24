@@ -26,6 +26,30 @@ create table if not exists public.year22_reminder_sends (
 );
 alter table public.year22_reminder_sends enable row level security;
 
+-- This site is for one account. Once that user exists, Auth cannot add another.
+create or replace function public.year22_keep_one_account()
+returns trigger
+language plpgsql
+security definer
+set search_path = auth, public
+as $$
+begin
+  if exists (select 1 from auth.users) then
+    raise exception 'New sign-ups are turned off for 22.'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.year22_keep_one_account() from public, anon, authenticated;
+
+drop trigger if exists year22_keep_one_account on auth.users;
+create trigger year22_keep_one_account
+before insert on auth.users
+for each row
+execute function public.year22_keep_one_account();
+
 -- Run the reminder sender every 5 minutes (this also keeps the project awake).
 create extension if not exists pg_cron;
 create extension if not exists pg_net;

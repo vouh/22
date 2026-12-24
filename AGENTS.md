@@ -1,4 +1,4 @@
-COMM<!-- BEGIN:nextjs-agent-rules -->
+COMMn<!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
 
