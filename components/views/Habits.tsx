@@ -1,8 +1,8 @@
 "use client";
 
-import { addDays, dayList, pct, scheduled, streak, today, treatInfo } from "@/lib/model";
+import { addDays, colorOf, pct, periodProgress, ruleText, scheduled, streak, today, treatInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { deleteHabit, habitForm } from "../forms";
+import { deleteHabit, habitForm, repeatForm } from "../forms";
 import { TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
 
@@ -12,26 +12,32 @@ function HabitCard({ h }: { h: Habit }) {
   const t = treatInfo(h);
   const g = S.goals.find((x) => x.id === h.goalId);
   const k = today();
+  const p = periodProgress(h);
   const days = Array.from({ length: 14 }, (_, i) => addDays(k, i - 13));
 
   return (
     <article className="card">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-serif text-xl leading-snug">{h.title}</h3>
+          <h3 className="font-serif text-xl leading-snug"><i className="cal-habit-pip inline-block mr-2" style={{ background: colorOf(S, h) }} aria-hidden="true" />{h.title}</h3>
           <p className="text-xs text-muted/60 mt-1">
-            {dayList(h.days)}
-            {h.remind && h.time ? ` · ${h.time}` : ""}
+            {h.pausedAt ? "Paused · " : ""}{ruleText(h)}
             {g ? ` · ${g.title}` : ""}
           </p>
         </div>
         <div className="flex items-start gap-1 flex-none">
-          <span className="font-serif text-2xl text-flame" title="Current streak">{streak(h)}</span>
+          <span className="font-serif text-2xl text-flame" title="Scheduled times done in a row">{streak(h)}</span>
           <button onClick={() => deleteHabit(ctx, h)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${h.title}`} title="Delete habit">
             <TrashIcon className="w-4 h-4" />
           </button>
         </div>
       </div>
+      {p.due > 0 && (
+        <div className="mt-5">
+          <div className="flex justify-between text-xs text-muted/70"><span>{p.label}</span><span>{Math.round(p.pct)}%</span></div>
+          <div className="bar mt-2"><i style={{ width: `${p.pct}%`, background: colorOf(S, h) }} /></div>
+        </div>
+      )}
       <div className="grid gap-1 mt-5" style={{ gridTemplateColumns: "repeat(14,1fr)" }}>
         {days.map((d) => (
           <i key={d} className={`dot ${h.log[d] ? "on" : scheduled(h, d) ? "" : "off"} ${d === k ? "today" : ""}`} title={d} />
@@ -53,6 +59,7 @@ function HabitCard({ h }: { h: Habit }) {
       )}
       <div className="flex gap-2 mt-5">
         <button onClick={() => habitForm(ctx, h)} className="btn-ghost btn-sm flex-1">Edit</button>
+        <button onClick={() => repeatForm(ctx, h)} className="btn-ghost btn-sm flex-1">Repeat</button>
         <button
           onClick={() => deleteHabit(ctx, h)}
           className="btn-ghost btn-sm text-red-400"

@@ -10,32 +10,63 @@ export type Goal = {
   unit: string;
   deadline: string;
   createdAt: string;
+  /** Linked habits use this colour unless they have their own. */
+  color: string;
   steps: Step[];
+  /** Progress follows the million tracker instead of steps or habits. */
+  money?: boolean;
+};
+
+export type RepeatKind = "once" | "daily" | "weekly" | "interval" | "monthly";
+
+/** When a habit happens. Dates are YYYY-MM-DD; empty means no limit. */
+export type Rule = {
+  repeat: RepeatKind;
+  /** Weekdays for "weekly" (0 = Sunday). */
+  days: number[];
+  /** Gap in days for "interval", counted from `start`. */
+  gapDays: number;
+  /** Day of the month for "monthly"; short months use their last day. */
+  monthDay: number;
+  /** First day, or the date itself for "once". */
+  start: string;
+  end: string;
+  /** HH:MM times on each of those days. Empty means any time, with no alerts. */
+  times: string[];
+  /** Minutes before each time to send an alert; 0 is on time. */
+  alerts: number[];
 };
 
 export type Habit = {
   id: string;
   title: string;
   goalId: string;
-  days: number[];
-  time: string;
-  remind: boolean;
+  /** Empty means use the goal's colour. */
+  color: string;
+  /** Set while paused: nothing is due from this day on. */
+  pausedAt: string;
   treat: string;
   every: number;
   claimed: number;
   log: Record<string, boolean>;
-};
+  /** Days deliberately skipped. They neither count nor break a streak. */
+  skips: Record<string, boolean>;
+} & Rule;
 
+/** An entry added on the Schedule page. Linked to a habit it works like an extra alarm for it. */
 export type Reminder = {
   id: string;
   title: string;
+  habitId: string;
+  alerts: number[];
+  color: string;
   time: string;
   date: string;
   days: number[];
   enabled: boolean;
 };
 
-export type MoneyEntry = { id: string; type: "in" | "out"; amount: number; note: string; date: string };
+export type MoneyEntry = { id: string; type: "in" | "out" | "save"; amount: number; note: string; date: string };
 
 export type Profile = { name: string; birthday: string; currency: string; target: number; timezone: string };
 
@@ -53,4 +84,4 @@ export type State = {
 
 export type User = { id: string; email: string };
 
-export type View = "today" | "calendar" | "results" | "goals" | "habits" | "reminders" | "money" | "settings";
+export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings";

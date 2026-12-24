@@ -2,18 +2,19 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { DEFAULT, dow, normalize, nowHM, removeDemoData, scheduled, streak, today, treatInfo } from "@/lib/model";
+import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoData, scheduled, streak, today, toMinutes, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
 import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
+import { CheckInModal } from "./CheckIn";
 import { BellIcon, CalendarIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
 import { Habits } from "./views/Habits";
-import { Reminders } from "./views/Reminders";
+import { Schedule } from "./views/Schedule";
 import { Money } from "./views/Money";
 import { Settings } from "./views/Settings";
 import { Calendar } from "./views/Calendar";
@@ -28,12 +29,12 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   results: { title: "Results", short: "Stats", side: "Results", Icon: ResultsIcon, Page: Results },
   goals: { title: "Goals & plans", short: "Goals", side: "Goals", Icon: GoalIcon, Page: Goals },
   habits: { title: "Habits", short: "Habits", side: "Habits", Icon: HabitIcon, Page: Habits },
-  reminders: { title: "Reminders", short: "Remind", side: "Reminders", Icon: BellIcon, Page: Reminders },
+  schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: BellIcon, Page: Schedule },
   money: { title: "The million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
 };
-const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "reminders", "money"];
-const BOTTOM: View[] = ["today", "calendar", "results", "goals", "habits", "reminders", "money"];
+const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
+const BOTTOM: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
 
 export function YearApp({ user }: { user: User }) {
   const toast = useToast();
@@ -45,12 +46,14 @@ export function YearApp({ user }: { user: User }) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
+    if (v === "reminders") return "schedule"; // old links
     return v && v in VIEWS ? (v as View) : "today";
   });
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem("22.sidebar") === "collapsed"; } catch { return false; }
   });
   const [modal, setModal] = useState<ModalSpec | null>(null);
+  const [checkIn, setCheckIn] = useState(false);
   const [modalKey, setModalKey] = useState(0);
   const [openGoals, setOpenGoals] = useState<Set<string>>(() => new Set());
   const [, setTick] = useState(0); // re-render for time-based UI (new day, notification permission)
@@ -92,7 +95,7 @@ export function YearApp({ user }: { user: User }) {
     const now = force ?? !was;
     const next = update((d) => {
       const h = d.habits.find((x) => x.id === id)!;
-      if (now) h.log[day] = true; else delete h.log[day];
+      if (now) { h.log[day] = true; delete h.skips[day]; } else delete h.log[day];
     });
     if (!now || was) return;
     const h = next.habits.find((x) => x.id === id)!;
@@ -101,8 +104,18 @@ export function YearApp({ user }: { user: User }) {
     const due = next.habits.filter((x) => scheduled(x, day));
     if (due.length && due.every((x) => x.log[day])) { confetti(); toast("Perfect day. Every habit done. 💚"); return; }
     const st = streak(h);
-    toast(st > 1 ? `🔥 ${st} day streak!` : "Done. One step closer.");
+    toast(st > 1 ? `🔥 ${st} in a row!` : "Done. One step closer.");
   }, [update, toast]);
+
+  const skipHabit = useCallback((id: string, day: string) => {
+    update((d) => {
+      const h = d.habits.find((x) => x.id === id);
+      if (!h) return;
+      if (h.skips[day]) delete h.skips[day]; else h.skips[day] = true;
+    });
+  }, [update]);
+
+  const openCheckIn = useCallback(() => setCheckIn(true), []);
 
   const askPermission = useCallback(async (loud = false) => {
     if (!("Notification" in window)) { if (loud) toast("Notifications aren't supported here."); return false; }
@@ -118,28 +131,19 @@ export function YearApp({ user }: { user: User }) {
     const cur = Sref.current;
     if (!cur) return;
     const k = today();
-    const hm = nowHM();
-    const due: (() => void)[] = [];
+    const alerts = dueAlerts(cur, k, toMinutes(nowHM())).filter((a) => cur.fired[a.key] !== a.day);
+    if (!alerts.length) return;
     const next = structuredClone(cur);
-    for (const h of next.habits) {
-      const fk = "h:" + h.id;
-      if (!h.remind || !h.time || !scheduled(h, k) || h.log[k] || next.fired[fk] === k || hm < h.time) continue;
-      next.fired[fk] = k;
-      const st = streak(h);
-      due.push(() => notify(
-        h.title,
-        st ? `Keep your 🔥 ${st} day streak alive.` : h.treat ? `Every check-in gets you closer to: ${h.treat}` : "Time to show up for year 22.",
-        fk, { habit: h.id }, [{ action: "done", title: "✓ Done" }],
-      ));
+    // Keys hold the time and lead, so drop old ones instead of letting them pile up.
+    for (const [key, day] of Object.entries(next.fired)) if (day < addDays(k, -1)) delete next.fired[key];
+    for (const a of alerts) next.fired[a.key] = a.day;
+    replaceState(next);
+    for (const { key, before, slot } of alerts) {
+      const st = slot.habit ? streak(slot.habit) : 0;
+      const body = st ? `Keep your 🔥 streak of ${st} alive.` : slot.habit?.treat ? `Every check-in gets you closer to: ${slot.habit.treat}` : `Scheduled for ${slot.time}`;
+      notify(`${alertLabel(before)}: ${slot.title}`, body, key,
+        slot.habit ? { habit: slot.habit.id } : {}, slot.habit ? [{ action: "done", title: "✓ Done" }] : []);
     }
-    for (const r of next.reminders) {
-      const fk = "r:" + r.id;
-      if (!r.enabled || next.fired[fk] === k || hm < r.time) continue;
-      if (r.date ? r.date !== k : !r.days.includes(dow(k))) continue;
-      next.fired[fk] = k;
-      due.push(() => notify("⏰ " + r.title, "Reminder from 22", fk));
-    }
-    if (due.length) { replaceState(next); due.forEach((f) => f()); }
   }, [replaceState]);
 
   // Load the signed-in user's real account data from Supabase. New accounts start empty.
@@ -179,6 +183,10 @@ export function YearApp({ user }: { user: User }) {
       Sref.current = data;
       setS(data);
       setSync("✓ Synced with database");
+      // Welcome check-in, once per sign-in and day in this tab.
+      try {
+        if (sessionStorage.getItem("22.checkin") !== today()) { sessionStorage.setItem("22.checkin", today()); setCheckIn(true); }
+      } catch { setCheckIn(true); }
       if (pendingDone.current) { markHabit(pendingDone.current, true); pendingDone.current = null; }
       checkDue();
     })();
@@ -245,13 +253,14 @@ export function YearApp({ user }: { user: User }) {
   const signOut = useCallback(async () => {
     clearTimeout(saveTimer.current);
     if (Sref.current) await saveState(user, Sref.current).catch(() => {});
+    try { sessionStorage.removeItem("22.checkin"); } catch {}
     await authSignOut();
   }, [user]);
 
   const ctx = useMemo<YearCtx>(() => ({
-    S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit,
+    S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn,
     openModal, toggleGoal, toggleStep, claimTreat, signOut,
-  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, openModal, toggleGoal, toggleStep, claimTreat, signOut]);
+  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut]);
 
   useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
 
@@ -352,6 +361,7 @@ export function YearApp({ user }: { user: User }) {
         </div>
       </nav>
 
+      {checkIn && <CheckInModal onClose={() => setCheckIn(false)} />}
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
   );

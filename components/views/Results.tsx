@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  bestStreak, categoryProgress, dayScore, fromKey, goalProgress, habitColor, habitRate,
+  bestStreak, categoryProgress, colorOf, dayScore, fromKey, goalProgress, habitRate,
   lastDays, perfectStreak, rangeScore, streak, trackedCategories,
 } from "@/lib/model";
 import { useYear } from "../YearContext";
@@ -31,7 +31,7 @@ function Ring({ value, label }: { value: number; label: string }) {
 function GoalRow({ id }: { id: string }) {
   const { S } = useYear();
   const g = S.goals.find((x) => x.id === id)!;
-  const p = goalProgress(g);
+  const p = goalProgress(S, g);
   const linked = S.habits.filter((h) => h.goalId === g.id);
   return (
     <div>
@@ -41,7 +41,7 @@ function GoalRow({ id }: { id: string }) {
       </div>
       <div className="bar mt-2"><i style={{ width: `${p}%` }} /></div>
       <p className="text-xs text-muted/60 mt-1.5">
-        {g.steps.filter((s) => s.done).length}/{g.steps.length} steps
+        {g.money ? "From the million tracker" : g.steps.length ? `${g.steps.filter((s) => s.done).length}/${g.steps.length} steps` : "From its habits · 30 days"}
         {g.category ? ` · ${g.category}` : " · Uncategorized"}
         {linked.length ? ` · ${linked.length} linked ${linked.length === 1 ? "habit" : "habits"}` : ""}
       </p>
@@ -58,12 +58,12 @@ function HabitRow({ id, days }: { id: string; days: string[] }) {
     <div>
       <div className="flex justify-between gap-3 text-sm">
         <span className="font-medium truncate flex items-center gap-2">
-          <i className="cal-dot" style={{ background: habitColor(h.id) }} />
+          <i className="cal-dot" style={{ background: colorOf(S, h) }} />
           {h.title}
         </span>
         <span className="text-flame font-semibold">{Math.round(rate.pct)}%</span>
       </div>
-      <div className="bar mt-2"><i style={{ width: `${rate.pct}%`, background: habitColor(h.id) }} /></div>
+      <div className="bar mt-2"><i style={{ width: `${rate.pct}%`, background: colorOf(S, h) }} /></div>
       <p className="text-xs text-muted/60 mt-1.5">
         {rate.done}/{rate.due} in 30 days · streak {streak(h)} · best {bestStreak(h)}
         {goal ? ` · ${goal.title}${goal.category ? ` · ${goal.category}` : ""}` : " · No linked goal"}
@@ -78,7 +78,7 @@ export function Results() {
   const month = lastDays(30);
   const categories = trackedCategories(S);
   const uncategorized = categoryProgress(S, "", month);
-  const goalsPct = S.goals.length ? S.goals.reduce((t, g) => t + goalProgress(g), 0) / S.goals.length : 0;
+  const goalsPct = S.goals.length ? S.goals.reduce((t, g) => t + goalProgress(S, g), 0) / S.goals.length : 0;
   const habitsMonth = rangeScore(S, month);
   const bestHabit = S.habits.reduce((m, h) => Math.max(m, streak(h)), 0);
   const bestEver = S.habits.reduce((m, h) => Math.max(m, bestStreak(h)), 0);

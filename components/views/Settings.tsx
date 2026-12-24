@@ -45,7 +45,7 @@ export function Settings() {
       </section>
 
       <section className="card space-y-4">
-        <h3 className="eyebrow">Reminder emails</h3>
+        <h3 className="eyebrow">Schedule emails</h3>
         {S.notifyEmails.length ? (
           <ul className="divide-y divide-[var(--line)]">
             {S.notifyEmails.map((em) => (
@@ -59,7 +59,7 @@ export function Settings() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted/60">No addresses — reminders won&apos;t be emailed</p>
+          <p className="text-sm text-muted/60">No addresses — your schedule won&apos;t be emailed</p>
         )}
         <form
           className="flex gap-2"
@@ -75,7 +75,7 @@ export function Settings() {
             input.focus();
           }}
         >
-          <input name="email" type="email" className="input text-sm" placeholder="name@example.com" aria-label="Reminder email address" required />
+          <input name="email" type="email" className="input text-sm" placeholder="name@example.com" aria-label="Schedule email address" required />
           <button className="btn btn-sm">Add</button>
         </form>
       </section>

@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { goalProgress, scheduled, streak, today, treatInfo, yearInfo } from "@/lib/model";
+import { addDays, colorOf, goalProgress, money, moneyTotals, pct, periodProgress, rangeScore, scheduled, streak, targetOf, today, treatInfo, weekStart, yearInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { CheckInModal } from "../CheckIn";
 import { deleteGoal, deleteHabit, goalForm, habitForm } from "../forms";
 import { CheckIcon, TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
@@ -26,12 +24,12 @@ function SectionHead({ title, action, onAction }: { title: string; action: strin
 
 export function HabitRow({ h }: { h: Habit }) {
   const ctx = useYear();
-  const { markHabit } = ctx;
+  const { S, markHabit } = ctx;
   const done = !!h.log[today()];
   const st = streak(h);
-  const meta = [st ? `${st}-day streak` : "", h.remind && h.time ? h.time : ""].filter(Boolean).join(" · ");
+  const meta = [h.times.join(", "), periodProgress(h).label, st > 1 ? `🔥 ${st}` : ""].filter(Boolean).join(" · ");
   return (
-    <div className="card flex items-center gap-4">
+    <div className="card flex items-center gap-4" style={{ borderLeft: `4px solid ${colorOf(S, h)}` }}>
       <button onClick={() => markHabit(h.id)} className={`check ${done ? "done" : ""}`} aria-pressed={done} aria-label={`Mark ${h.title} done`}>
         <CheckIcon />
       </button>
@@ -48,16 +46,17 @@ export function HabitRow({ h }: { h: Habit }) {
 
 export function Today() {
   const ctx = useYear();
-  const { S, nav, claimTreat, toggleStep } = ctx;
-  const [checkIn, setCheckIn] = useState(false);
+  const { S, nav, claimTreat, toggleStep, openCheckIn } = ctx;
   const y = yearInfo(S);
   const k = today();
-  const habits = S.habits.filter((h) => scheduled(h, k));
+  const habits = S.habits.filter((h) => scheduled(h, k)).sort((a, b) => (a.times[0] ?? "").localeCompare(b.times[0] ?? ""));
   const doneCount = habits.filter((h) => h.log[k]).length;
-  const treats = S.habits.map((h) => ({ h, t: treatInfo(h) })).filter((x) => x.t.available > 0);
-  const steps = S.goals.flatMap((g) => g.steps.filter((s) => !s.done).slice(0, 1).map((s) => ({ g, s })));
-  const bestStreak = S.habits.reduce((m, h) => Math.max(m, streak(h)), 0);
-  const avgGoal = S.goals.length ? S.goals.reduce((t, g) => t + goalProgress(g), 0) / S.goals.length : 0;
+  const treats = S.habits.map((h) => ({ h, t: treatInfo(h) })).filter((x) => x.h.treat && x.t.available > 0);
+  const steps = S.goals.flatMap((g) => g.steps.filter((s) => !s.done).slice(0, 1).map((s) => ({ g, s }))).slice(0, 3);
+  const monday = weekStart(k);
+  const week = rangeScore(S, Array.from({ length: 7 }, (_, i) => addDays(monday, i)));
+  const { earned } = moneyTotals(S);
+  const target = targetOf(S);
 
   return (
     <>
@@ -72,8 +71,8 @@ export function Today() {
 
       <section className="grid grid-cols-3 gap-3 lg:gap-4 mt-4">
         <Stat label="Habits" value={`${doneCount}/${habits.length}`} />
-        <Stat label="Streak" value={String(bestStreak)} />
-        <Stat label="Goals" value={`${Math.round(avgGoal)}%`} />
+        <Stat label="This week" value={`${week.done}/${week.due}`} />
+        <Stat label="Million" value={`${pct(earned, target).toFixed(earned ? 1 : 0)}%`} />
       </section>
 
       <div className="grid lg:grid-cols-5 gap-8 mt-10">
@@ -81,7 +80,7 @@ export function Today() {
           <div className="flex items-baseline justify-between mb-4 gap-3">
             <h2 className="font-serif text-xl">Today</h2>
             <div className="flex items-center gap-4">
-              <button onClick={() => setCheckIn(true)} className="btn btn-sm">Check in</button>
+              <button onClick={() => openCheckIn()} className="btn btn-sm">Check in</button>
               <button onClick={() => habitForm(ctx)} className="quiet-link">+ Add</button>
             </div>
           </div>
@@ -99,13 +98,32 @@ export function Today() {
               <div className="space-y-2">
                 {treats.map(({ h, t }) => (
                   <div key={h.id} className="card flex items-center gap-3">
-                    <p className="flex-1 font-medium">{h.treat || "A treat"}{t.available > 1 ? ` ×${t.available}` : ""}</p>
+                    <p className="flex-1 font-medium">{h.treat}{t.available > 1 ? ` ×${t.available}` : ""}</p>
                     <button onClick={() => claimTreat(h.id)} className="btn btn-sm">Claim</button>
                   </div>
                 ))}
               </div>
             </section>
           )}
+
+          <section>
+            <SectionHead title="Goals" action="All goals" onAction={() => nav("goals")} />
+            <div className="card space-y-4">
+              {S.goals.map((g) => {
+                const p = goalProgress(S, g);
+                return (
+                  <div key={g.id}>
+                    <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{g.title}</span><span className="text-flame font-semibold">{Math.round(p)}%</span></div>
+                    <div className="bar mt-2"><i style={{ width: `${p}%`, background: g.color }} /></div>
+                  </div>
+                );
+              })}
+              <button onClick={() => nav("money")} className="block w-full text-left">
+                <span className="flex justify-between gap-3 text-sm"><span className="font-medium">Earned so far</span><span className="text-flame font-semibold">{money(S, earned)}</span></span>
+                <span className="block text-xs text-muted/60 mt-0.5">of {money(S, target)}</span>
+              </button>
+            </div>
+          </section>
 
           <section>
             <SectionHead title="Next steps" action="All goals" onAction={() => nav("goals")} />
@@ -133,7 +151,6 @@ export function Today() {
           </section>
         </div>
       </div>
-      {checkIn && <CheckInModal day={k} onClose={() => setCheckIn(false)} />}
     </>
   );
 }

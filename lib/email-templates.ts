@@ -1,5 +1,6 @@
 // Server-only: branded HTML for emails sent through Resend.
 // Email clients ignore <style> and web fonts, so everything is inline and table-based.
+import { alertLabel } from "./model";
 import { escapeHtml } from "./resend";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app";
@@ -49,20 +50,21 @@ export function codeEmail(otp: string) {
   };
 }
 
-export function remindersEmail(items: { time: string; title: string }[]) {
+export function remindersEmail(items: { time: string; title: string; before: number; color: string }[]) {
   const rows = items.map((i) => `
       <tr>
-        <td style="padding:12px 0;border-top:1px solid ${C.line};width:64px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.flame}">${escapeHtml(i.time)}</td>
-        <td style="padding:12px 0;border-top:1px solid ${C.line};font-family:${SANS};font-size:15px;line-height:1.5;color:${C.cream}">${escapeHtml(i.title)}</td>
+        <td style="padding:12px 0;border-top:1px solid ${C.line};width:84px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.flame}">${escapeHtml(i.time)}<br><span style="font-size:12px;font-weight:600;color:${C.muted}">${alertLabel(i.before)}</span></td>
+        <td style="padding:12px 0 12px 12px;border-top:1px solid ${C.line};border-left:4px solid ${escapeHtml(i.color)};font-family:${SANS};font-size:15px;line-height:1.5;color:${C.cream}">${escapeHtml(i.title)}</td>
       </tr>`).join("");
-  const title = items.length === 1 ? "Time for this" : `${items.length} things due now`;
+  const one = items.length === 1 ? items[0] : null;
+  const title = one ? (one.before ? `Starts in ${one.before} minutes` : "Time for this") : `${items.length} things coming up`;
   const body = `
       <h1 style="margin:0 0 18px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">${title}</h1>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
       <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${C.flame};background-image:linear-gradient(135deg,#FFD27A,#FF9A1F 55%,#F07A12);font-family:${SANS};font-size:14px;font-weight:800;color:#1a0c02;text-decoration:none">Open 22</a></div>`;
   return {
-    subject: items.length === 1 ? `Reminder: ${items[0].title}` : `${items.length} reminders from 22`,
-    html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Reminder", body }),
-    text: items.map((i) => `${i.time}  ${i.title}`).join("\n") + `\n\n${SITE}`,
+    subject: one ? `${alertLabel(one.before)}: ${one.title}` : `${items.length} things on your schedule`,
+    html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Schedule", body }),
+    text: items.map((i) => `${i.time}  ${i.title} (${alertLabel(i.before).toLowerCase()})`).join("\n") + `\n\n${SITE}`,
   };
 }
