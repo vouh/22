@@ -411,7 +411,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
   );
 }
 
-/** Every page in a panel from the right, for screens without the sidebar. */
+/** Every page in a panel from the left, for screens without the sidebar. */
 function MorePanel({ view, onNav, onSignOut, onClose }: { view: View; onNav: (v: View) => void; onSignOut: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
