@@ -1,12 +1,14 @@
 "use client";
 
-import { authMessage, resetPassword } from "@/lib/supabase";
+import { useState } from "react";
+import { authMessage, sendResetCode } from "@/lib/supabase";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 export function Settings() {
-  const { S, user, update, toast, signOut } = useYear();
+  const { S, user, update, toast, signOut, openReset } = useYear();
+  const [sending, setSending] = useState(false);
 
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start max-w-5xl">
@@ -15,13 +17,12 @@ export function Settings() {
         onSubmit={(e) => {
           e.preventDefault();
           const fd = new FormData(e.currentTarget);
-          update((d) => { d.profile.name = String(fd.get("name")).trim(); d.profile.birthday = String(fd.get("birthday")); });
+          update((d) => { d.profile.name = String(fd.get("name")).trim(); });
           toast("Saved.");
         }}
       >
         <h3 className="eyebrow">You</h3>
         <Field label="Name" name="name" defaultValue={S.profile.name} maxLength={40} autoComplete="given-name" />
-        <Field label="First day of your year 22 (sets the day count)" name="birthday" type="date" defaultValue={S.profile.birthday} required />
         <button className="btn btn-sm">Save</button>
       </form>
 
@@ -101,12 +102,15 @@ export function Settings() {
         <p className="font-medium truncate">{user.email}</p>
         <div className="flex flex-wrap gap-2">
         <button
+          disabled={sending}
           onClick={async () => {
-            try { await resetPassword(user.email); toast(`Reset link sent to ${user.email}`); }
+            setSending(true);
+            try { await sendResetCode(user.email); openReset(); }
             catch (err) { toast(authMessage(err)); }
+            finally { setSending(false); }
           }}
           className="btn btn-sm"
-        >Email me a password reset link</button>
+        >{sending ? "Sending code…" : "Change password"}</button>
         <button onClick={() => { void signOut(); }} className="btn-ghost btn-sm">Sign out</button>
         </div>
       </section>

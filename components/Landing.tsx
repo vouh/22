@@ -4,7 +4,7 @@ import hero from "@/public/img/hero.jpg";
 import { ArrowIcon } from "./icons";
 import { ThemeToggle } from "./Theme";
 
-export type AuthMode = "signin" | "forgot" | "recovery";
+export type AuthMode = "signin" | "forgot" | "reset" | "recovery";
 
 export function Landing({ onAuth }: { onAuth: (mode: AuthMode) => void }) {
   return (

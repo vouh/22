@@ -37,7 +37,7 @@ const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedu
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
 const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
 
-export function YearApp({ user }: { user: User }) {
+export function YearApp({ user, openReset }: { user: User; openReset: () => void }) {
   const toast = useToast();
   const [S, setS] = useState<State | null>(null);
   const Sref = useRef<State | null>(null);
@@ -298,8 +298,8 @@ export function YearApp({ user }: { user: User }) {
 
   const ctx = useMemo<YearCtx>(() => ({
     S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn,
-    openModal, toggleGoal, toggleStep, claimTreat, signOut,
-  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut]);
+    openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset,
+  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset]);
 
   useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
 

@@ -31,6 +31,8 @@ export type YearCtx = {
   claimTreat: (id: string) => void;
   askPermission: (loud?: boolean) => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** Opens the "enter code + new password" window; send the code first. */
+  openReset: () => void;
 };
 
 export const YearContext = createContext<YearCtx | null>(null);

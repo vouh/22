@@ -73,6 +73,7 @@ export type Reminder = {
 
 export type MoneyEntry = { id: string; type: "in" | "out" | "save"; amount: number; note: string; date: string };
 
+/** birthday is day 1 of year 22: set once, when the account is created, and never editable. */
 export type Profile = { name: string; birthday: string; currency: string; target: number; timezone: string };
 
 export type State = {

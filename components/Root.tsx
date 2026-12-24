@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { configured, sessionMsLeft, supabase } from "@/lib/supabase";
 import type { User } from "@/lib/types";
 import { AuthDialog } from "./AuthDialog";
@@ -12,6 +12,8 @@ export function Root() {
   const [ready, setReady] = useState(!configured);
   const [user, setUser] = useState<User | null>(null);
   const [auth, setAuth] = useState<AuthMode | null>(null);
+
+  const openReset = useCallback(() => setAuth("reset"), []);
 
   useEffect(() => {
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
@@ -40,8 +42,8 @@ export function Root() {
 
   return (
     <ToastProvider>
-      {!ready ? <Splash /> : user ? <YearApp key={user.id} user={user} /> : <Landing onAuth={setAuth} />}
-      {ready && auth && <AuthDialog mode={auth} onMode={setAuth} onClose={() => setAuth(null)} />}
+      {!ready ? <Splash /> : user && auth !== "recovery" ? <YearApp key={user.id} user={user} openReset={openReset} /> : <Landing onAuth={setAuth} />}
+      {ready && auth && <AuthDialog mode={auth} userEmail={user?.email} onMode={setAuth} onClose={() => setAuth(null)} />}
     </ToastProvider>
   );
 }

@@ -49,9 +49,16 @@ export const verifyCode = async (email: string, token: string) => {
 
 export const signOut = () => client().auth.signOut();
 
-export const resetPassword = async (email: string) => {
-  // Always send people to the live site, even when the reset was requested from localhost.
-  const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app" });
+/** Forgot password, step 1: the server emails a reset code via Resend. */
+export async function sendResetCode(email: string) {
+  client();
+  const res = await fetch("/api/auth/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+}
+
+/** Step 2: the reset code signs in, so updatePassword() can save the new password. */
+export const verifyResetCode = async (email: string, token: string) => {
+  const { error } = await client().auth.verifyOtp({ email, token, type: "recovery" });
   if (error) throw error;
 };
 

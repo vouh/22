@@ -282,6 +282,8 @@ html[data-theme="light"] .otp-box.active { border-color: var(--flame); }
 .wk-list > li + li { border-top: 1px solid var(--line); }
 @media (max-width: 767px) { .wk-row { display: none; } .wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 
+@media (min-width: 768px) and (max-width: 1023px) { html { font-size: 15px; } }
+
 /* Compact lists: rows are at least 56px tall for easy tapping */
 .list { overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 1.1rem; }
 .list > * + * { border-top: 1px solid var(--line); }
@@ -290,8 +292,14 @@ html[data-theme="light"] .otp-box.active { border-color: var(--flame); }
 .row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 @media (max-width: 767px) {
   .input { font-size: 16px; } /* smaller text makes iPhones zoom in on focus */
-  .btn-sm, .quiet-link { min-height: 2.6rem; }
-  .tap { display: grid; place-items: center; min-width: 2.6rem; min-height: 2.6rem; }
+  /* Everything is sized in rem, so this one number scales phones down (16px is the default)... */
+  html { font-size: 14px; --text-xs: 11px; }
+  /* ...while the smallest labels stay readable and buttons stay easy to tap. */
+  .eyebrow, .nav-btn, .cal-weekdays span, .wk-head, .result-bars .result-bar span { font-size: 10px; }
+  .btn-sm, .quiet-link { min-height: 40px; }
+  .tap { display: grid; place-items: center; min-width: 40px; min-height: 40px; }
+  .row { min-height: 50px; }
+  .more-link { min-height: 46px; }
   .cal-board { padding: .75rem .6rem; }
   .cal-weekdays, .cal-grid { gap: .2rem; }
   .cal-day { min-height: 3.6rem; padding: .35rem .3rem; border-radius: .6rem; }
