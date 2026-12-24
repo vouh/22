@@ -1,14 +1,13 @@
 "use client";
 
-import { DAY, fromKey, goalProgress, mergePlan, periodProgress, today, uid } from "@/lib/model";
+import { consistency, DAY, fromKey, goalProgress, pauseGoal, periodProgress, today, uid } from "@/lib/model";
 import type { Goal } from "@/lib/types";
 import { deleteGoal, goalForm } from "../forms";
-import { TrashIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 function GoalCard({ g }: { g: Goal }) {
   const ctx = useYear();
-  const { S, openGoals, toggleGoal, toggleStep, update } = ctx;
+  const { S, openGoals, toggleGoal, toggleStep, update, toast } = ctx;
   const p = goalProgress(S, g);
   const habits = S.habits.filter((h) => h.goalId === g.id);
   const open = openGoals.has(g.id);
@@ -20,27 +19,21 @@ function GoalCard({ g }: { g: Goal }) {
   });
 
   return (
-    <article className="card">
+    <article className={`card ${g.paused ? "opacity-70" : ""}`}>
       <div className="flex items-start gap-2">
       <button onClick={() => toggleGoal(g.id)} className="flex-1 min-w-0 text-left" aria-expanded={open}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow mb-2 flex items-center gap-2"><i className="cal-habit-pip" style={{ background: g.color }} aria-hidden="true" />{g.category || "Goal"}</p>
+            <p className="eyebrow mb-2 flex items-center gap-2"><i className="cal-habit-pip" style={{ background: g.color }} aria-hidden="true" />{g.category || "Goal"}{g.paused ? " · Paused" : ""}</p>
             <h3 className="font-serif text-xl leading-snug">{g.title}</h3>
           </div>
           <span className="font-serif text-2xl text-flame">{Math.round(p)}%</span>
         </div>
         <div className="bar mt-5"><i style={{ width: `${p}%` }} /></div>
         <p className="text-xs text-muted/60 mt-3">
-          {g.money ? "From the million tracker" : g.steps.length ? `${doneSteps}/${g.steps.length} steps` : "From its habits, last 30 days"} · {habits.length} {habits.length === 1 ? "habit" : "habits"}
+          {g.money ? "From the million tracker" : g.steps.length ? `${doneSteps}/${g.steps.length} steps` : "From its habits, last 30 days"} · {habits.length} {habits.length === 1 ? "habit" : "habits"}{habits.length && (g.money || g.steps.length) ? ` · ${consistency(habits).label} consistent` : ""}
           {daysLeft !== null ? ` · ${daysLeft >= 0 ? daysLeft + " days" : "Overdue"}` : ""}
         </p>
-      </button>
-      <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-none" aria-label={`Edit ${g.title}`} title="Edit goal">
-        Edit
-      </button>
-      <button onClick={() => deleteGoal(ctx, g)} className="-mr-1 p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${g.title}`} title="Delete goal">
-        <TrashIcon className="w-4 h-4" />
       </button>
       </div>
 
@@ -52,7 +45,7 @@ function GoalCard({ g }: { g: Goal }) {
               {habits.map((h) => <li key={h.id} className="flex justify-between gap-3"><span>{h.title}</span><span className="text-xs text-muted/60 flex-none">{periodProgress(h).label}</span></li>)}
             </ul>
           )}
-          <p className="text-xs text-muted/60 mb-3">Click a step to edit it. Press Enter or click away to save.</p>
+          {g.steps.length > 0 && <p className="text-xs text-muted/60 mb-3">Tap a step to edit it.</p>}
           <ol className="space-y-2">
             {g.steps.map((s, i) => (
               <li key={s.id} className="flex items-center gap-2">
@@ -72,9 +65,9 @@ function GoalCard({ g }: { g: Goal }) {
                 />
                 <button
                   onClick={() => i > 0 && inGoal((x) => { [x.steps[i - 1], x.steps[i]] = [x.steps[i], x.steps[i - 1]]; })}
-                  className="text-muted/40 hover:text-cream px-1" aria-label="Move up"
+                  className="text-muted/60 hover:text-cream w-9 h-9 flex-none" aria-label="Move up"
                 >↑</button>
-                <button onClick={() => inGoal((x) => { x.steps = x.steps.filter((y) => y.id !== s.id); })} className="text-muted/40 hover:text-red-400 px-1" aria-label="Delete step">✕</button>
+                <button onClick={() => inGoal((x) => { x.steps = x.steps.filter((y) => y.id !== s.id); })} className="text-muted/60 hover:text-red-400 w-9 h-9 flex-none" aria-label="Delete step">✕</button>
               </li>
             ))}
           </ol>
@@ -96,6 +89,13 @@ function GoalCard({ g }: { g: Goal }) {
           <div className="flex gap-2 mt-4">
             <button onClick={() => goalForm(ctx, g)} className="btn-ghost btn-sm flex-1">Edit</button>
             <button
+              onClick={() => {
+                update((d) => pauseGoal(d, g.id, !g.paused));
+                toast(g.paused ? "Goal resumed." : "Goal and its habits paused. Your streaks are safe.");
+              }}
+              className={`${g.paused ? "btn" : "btn-ghost"} btn-sm flex-1`}
+            >{g.paused ? "Resume" : "Pause"}</button>
+            <button
               onClick={() => deleteGoal(ctx, g)}
               className="btn-ghost btn-sm text-red-400"
             >Delete</button>
@@ -106,42 +106,13 @@ function GoalCard({ g }: { g: Goal }) {
   );
 }
 
-/** Adds goals and habits from a plan file (see mergePlan). */
-function ImportPlan() {
-  const { update, toast, openCheckIn } = useYear();
-  return (
-    <label className="quiet-link cursor-pointer focus-within:underline">
-      Import plan
-      <input
-        type="file" accept="application/json,.json" className="sr-only"
-        onChange={async (e) => {
-          const input = e.currentTarget;
-          const file = input.files?.[0];
-          if (!file) return;
-          try {
-            const plan: unknown = JSON.parse(await file.text());
-            let added = { goals: 0, habits: 0 };
-            update((d) => { added = mergePlan(d, plan); });
-            toast(added.goals || added.habits ? `Added ${added.goals} goals and ${added.habits} habits.` : "That plan is already here.");
-            if (added.habits) openCheckIn();
-          } catch { toast("That file isn't a 22 plan."); }
-          input.value = "";
-        }}
-      />
-    </label>
-  );
-}
-
 export function Goals() {
   const ctx = useYear();
   return (
     <>
       <div className="flex items-center justify-between gap-3 mb-6">
         <p className="eyebrow">{ctx.S.goals.length} {ctx.S.goals.length === 1 ? "goal" : "goals"}</p>
-        <div className="flex items-center gap-4">
-          <ImportPlan />
-          <button onClick={() => goalForm(ctx)} className="btn btn-sm whitespace-nowrap">+ New goal</button>
-        </div>
+        <button onClick={() => goalForm(ctx)} className="btn btn-sm whitespace-nowrap">+ New goal</button>
       </div>
       {ctx.S.goals.length ? (
         <div className="grid md:grid-cols-2 gap-4 items-start">{ctx.S.goals.map((g) => <GoalCard key={g.id} g={g} />)}</div>

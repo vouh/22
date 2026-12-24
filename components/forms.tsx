@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type InputHTMLAttributes } from "react";
-import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, ruleText, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
+import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, pauseHabit, ruleText, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
 import type { Goal, Habit, MoneyEntry, Reminder, RepeatKind, Rule } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
 
@@ -158,7 +158,7 @@ export function habitForm(ctx: YearCtx, h?: Habit) {
       };
       if (!data.title) { ctx.toast("Give the habit a name."); return false; }
       if (h) { ctx.update((d) => { Object.assign(d.habits.find((x) => x.id === h.id)!, data); }); return; }
-      const nh: Habit = { ...structuredClone(NEW_RULE), id: uid(), claimed: 0, log: {}, skips: {}, pausedAt: "", start: today(), times: ["08:00"], ...data };
+      const nh: Habit = { ...structuredClone(NEW_RULE), id: uid(), claimed: 0, log: {}, skips: {}, misses: {}, pausedAt: "", start: today(), times: ["08:00"], ...data };
       ctx.update((d) => { d.habits.push(nh); });
       repeatForm(ctx, nh);
       return false; // the repeat window has replaced this one
@@ -323,12 +323,35 @@ export function confirmModal(ctx: YearCtx, title: string, text: string, yes: () 
 }
 
 export function deleteGoal(ctx: YearCtx, g: Goal) {
-  confirmModal(ctx, "Delete goal?", `“${g.title}” and its plan will be removed. Linked habits stay, unlinked from this goal.`, () => {
-    ctx.update((d) => {
-      d.goals = d.goals.filter((x) => x.id !== g.id);
-      for (const h of d.habits) if (h.goalId === g.id) h.goalId = "";
-    });
-    ctx.toast("Goal deleted.");
+  const count = ctx.S.habits.filter((h) => h.goalId === g.id).length;
+  ctx.openModal({
+    title: "Delete goal?",
+    okLabel: "Delete",
+    danger: true,
+    body: (
+      <>
+        <p className="text-muted">“{g.title}” and its plan will be removed.</p>
+        {count > 0 && (
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name="habits" className="w-5 h-5 accent-flame" /> Also delete its {count} {count === 1 ? "habit" : "habits"} and their history
+          </label>
+        )}
+      </>
+    ),
+    submit: (fd) => {
+      const withHabits = !!fd.get("habits");
+      ctx.update((d) => {
+        d.goals = d.goals.filter((x) => x.id !== g.id);
+        if (withHabits) {
+          const gone = new Set(d.habits.filter((h) => h.goalId === g.id).map((h) => h.id));
+          d.habits = d.habits.filter((h) => !gone.has(h.id));
+          d.reminders = d.reminders.filter((r) => !gone.has(r.habitId));
+        }
+        // Kept habits stand alone, and are no longer held back by this goal's pause.
+        for (const h of d.habits) if (h.goalId === g.id) { h.goalId = ""; if (h.pausedByGoal) pauseHabit(h, false); }
+      });
+      ctx.toast(withHabits ? "Goal and habits deleted." : "Goal deleted.");
+    },
   });
 }
 

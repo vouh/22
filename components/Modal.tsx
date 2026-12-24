@@ -28,7 +28,7 @@ export function Modal({ spec, onClose }: { spec: ModalSpec; onClose: () => void 
       >
         <div className="flex items-center justify-between">
           <h2 className="font-serif text-xl">{spec.title}</h2>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-white/10" aria-label="Close">
+          <button type="button" onClick={onClose} className="tap p-1 rounded-lg hover:bg-white/10" aria-label="Close">
             <CloseIcon className="w-5 h-5" />
           </button>
         </div>

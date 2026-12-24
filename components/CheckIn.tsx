@@ -36,7 +36,7 @@ export function CheckInModal({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [day, setDay] = useState(today);
   const isToday = day === today();
-  const due = S.habits.filter((h) => repeats(h, day));
+  const due = S.habits.filter((h) => h.log[day] || repeats(h, day));
   const counted = due.filter((h) => !h.skips[day]);
   const done = counted.filter((h) => h.log[day]).length;
   const hour = new Date().getHours();
@@ -64,7 +64,7 @@ export function CheckInModal({ onClose }: { onClose: () => void }) {
             <p className="eyebrow">{isToday ? `Today · Day ${yearInfo(S).day}` : "Check in"}</p>
             <h2 id="ci-title" className="font-serif text-2xl mt-1">{greet}</h2>
           </div>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-white/10" aria-label="Close"><CloseIcon className="w-5 h-5" /></button>
+          <button type="button" onClick={onClose} className="tap p-1 rounded-lg hover:bg-white/10" aria-label="Close"><CloseIcon className="w-5 h-5" /></button>
         </div>
         <div className="flex items-center gap-2 mt-3">
           <button type="button" className="cal-nav" onClick={() => setDay(addDays(day, -1))} aria-label="Previous day">‹</button>
@@ -82,7 +82,7 @@ export function CheckInModal({ onClose }: { onClose: () => void }) {
           <section key={g.id}>
             <p className="eyebrow flex items-center gap-2"><i className="cal-habit-pip" style={{ background: g.color }} aria-hidden="true" />Goal {i + 1}</p>
             <h3 className="font-serif text-lg mt-1 mb-3">{g.title}</h3>
-            {list(S.habits.filter((h) => h.goalId === g.id))}
+            {g.paused ? <p className="text-sm text-muted/60">Paused</p> : list(S.habits.filter((h) => h.goalId === g.id))}
           </section>
         ))}
         {others.length > 0 && (

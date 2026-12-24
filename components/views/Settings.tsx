@@ -1,14 +1,30 @@
 "use client";
 
 import { authMessage, resetPassword } from "@/lib/supabase";
+import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 export function Settings() {
-  const { S, user, update, toast } = useYear();
+  const { S, user, update, toast, signOut } = useYear();
 
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start max-w-5xl">
+      <form
+        className="card space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          update((d) => { d.profile.name = String(fd.get("name")).trim(); d.profile.birthday = String(fd.get("birthday")); });
+          toast("Saved.");
+        }}
+      >
+        <h3 className="eyebrow">You</h3>
+        <Field label="Name" name="name" defaultValue={S.profile.name} maxLength={40} autoComplete="given-name" />
+        <Field label="First day of your year 22 (sets the day count)" name="birthday" type="date" defaultValue={S.profile.birthday} required />
+        <button className="btn btn-sm">Save</button>
+      </form>
+
       <section className="card space-y-4">
         <h3 className="eyebrow">Goal categories</h3>
         {S.categories.length ? (
@@ -18,7 +34,7 @@ export function Settings() {
                 {c}
                 <button
                   onClick={() => update((d) => { d.categories = d.categories.filter((x) => x !== c); })}
-                  className="p-1 rounded-full text-muted/50 hover:text-red-400" aria-label={`Remove ${c}`}
+                  className="tap p-1 rounded-full text-muted/50 hover:text-red-400" aria-label={`Remove ${c}`}
                 ><CloseIcon className="w-3.5 h-3.5" /></button>
               </li>
             ))}
@@ -53,7 +69,7 @@ export function Settings() {
                 <span className="truncate">{em}</span>
                 <button
                   onClick={() => update((d) => { d.notifyEmails = d.notifyEmails.filter((x) => x !== em); })}
-                  className="p-1 rounded-full text-muted/50 hover:text-red-400" aria-label={`Remove ${em}`}
+                  className="tap p-1 rounded-full text-muted/50 hover:text-red-400" aria-label={`Remove ${em}`}
                 ><CloseIcon className="w-3.5 h-3.5" /></button>
               </li>
             ))}
@@ -81,15 +97,18 @@ export function Settings() {
       </section>
 
       <section className="card space-y-4">
-        <h3 className="eyebrow">Password</h3>
+        <h3 className="eyebrow">Account</h3>
         <p className="font-medium truncate">{user.email}</p>
+        <div className="flex flex-wrap gap-2">
         <button
           onClick={async () => {
             try { await resetPassword(user.email); toast(`Reset link sent to ${user.email}`); }
             catch (err) { toast(authMessage(err)); }
           }}
           className="btn btn-sm"
-        >Email me a reset link</button>
+        >Email me a password reset link</button>
+        <button onClick={() => { void signOut(); }} className="btn-ghost btn-sm">Sign out</button>
+        </div>
       </section>
     </div>
   );

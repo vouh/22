@@ -9,10 +9,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState("");
   const [shown, setShown] = useState(false);
   const timer = useRef<number>(undefined);
+  const box = useRef<HTMLDivElement>(null);
 
   const toast = useCallback((text: string) => {
     setMsg(text);
     setShown(true);
+    // A popover joins the top layer, so messages show above an open dialog too.
+    if (box.current?.showPopover) { box.current.hidePopover(); box.current.showPopover(); }
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setShown(false), 2800);
   }, []);
@@ -20,7 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div id="toast" role="status" aria-live="polite" className={shown ? "show" : ""}>
+      <div ref={box} id="toast" popover="manual" role="status" aria-live="polite" className={shown ? "show" : ""}>
         {msg}
       </div>
     </ToastContext.Provider>
@@ -29,13 +32,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function confetti() {
   const colors = ["#FFD27A", "#FF9A1F", "#E2560E", "#FFF5E8"];
+  const host = [...document.querySelectorAll("dialog[open]")].pop() ?? document.body;
   for (let i = 0; i < 40; i++) {
     const c = document.createElement("i");
     c.className = "confetti";
     c.style.left = Math.random() * 100 + "vw";
     c.style.background = colors[i % colors.length];
     c.style.animationDelay = Math.random() * 0.4 + "s";
-    document.body.appendChild(c);
+    host.appendChild(c);
     setTimeout(() => c.remove(), 2200);
   }
 }

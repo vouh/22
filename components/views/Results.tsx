@@ -79,7 +79,7 @@ export function Results() {
   const categories = trackedCategories(S);
   const uncategorized = categoryProgress(S, "", month);
   const goalsPct = S.goals.length ? S.goals.reduce((t, g) => t + goalProgress(S, g), 0) / S.goals.length : 0;
-  const habitsMonth = rangeScore(S, month);
+  const habitsMonth = rangeScore(S.habits, month);
   const bestHabit = S.habits.reduce((m, h) => Math.max(m, streak(h)), 0);
   const bestEver = S.habits.reduce((m, h) => Math.max(m, bestStreak(h)), 0);
   const daily = days.map((k) => ({ k, ...dayScore(S, k) }));
@@ -94,7 +94,7 @@ export function Results() {
   return (
     <>
       <section className="grid sm:grid-cols-3 gap-3 lg:gap-4">
-        <div className="card"><Ring value={goalsPct} label="Goals complete" /></div>
+        <div className="card"><Ring value={goalsPct} label="Goal progress" /></div>
         <div className="card"><Ring value={habitsMonth.pct} label="Habits · 30 days" /></div>
         <div className="card">
           <p className="eyebrow">Streaks</p>
@@ -114,7 +114,7 @@ export function Results() {
       <section className="card mt-4">
         <div className="flex items-baseline justify-between gap-3 mb-5">
           <h2 className="font-serif text-xl">Last 14 days</h2>
-          <p className="eyebrow">{Math.round(rangeScore(S, days).pct)}% done</p>
+          <p className="eyebrow">{Math.round(rangeScore(S.habits, days).pct)}% done</p>
         </div>
         <div className="result-bars" role="img" aria-label="Habit completion for the last 14 days">
           {daily.map((d) => (

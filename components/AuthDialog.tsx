@@ -206,7 +206,7 @@ export function AuthDialog({ mode, onMode, onClose }: { mode: AuthMode; onMode: 
 
         <button className="btn w-full mt-4 py-2.5" disabled={busy}>{busy ? copy.busy : copy.button}</button>
 
-        {mode !== "recovery" && (
+        {mode === "forgot" && (
           <p className="mt-4 text-center text-xs text-muted/70">
             <button type="button" onClick={() => switchMode("signin")} className="font-semibold text-flame hover:text-muted">← Back to sign in</button>
           </p>

@@ -15,6 +15,7 @@ export type Goal = {
   steps: Step[];
   /** Progress follows the million tracker instead of steps or habits. */
   money?: boolean;
+  paused?: boolean;
 };
 
 export type RepeatKind = "once" | "daily" | "weekly" | "interval" | "monthly";
@@ -45,12 +46,16 @@ export type Habit = {
   color: string;
   /** Set while paused: nothing is due from this day on. */
   pausedAt: string;
+  /** Paused along with its goal, so resuming the goal resumes it too. */
+  pausedByGoal?: boolean;
   treat: string;
   every: number;
   claimed: number;
   log: Record<string, boolean>;
   /** Days deliberately skipped. They neither count nor break a streak. */
   skips: Record<string, boolean>;
+  /** Missed days kept from an earlier rule, so changing the rule can't hide them. */
+  misses: Record<string, boolean>;
 } & Rule;
 
 /** An entry added on the Schedule page. Linked to a habit it works like an extra alarm for it. */
@@ -79,7 +84,6 @@ export type State = {
   categories: string[];
   /** Where reminder emails are sent. Empty means no emails. */
   notifyEmails: string[];
-  fired: Record<string, string>;
 };
 
 export type User = { id: string; email: string };

@@ -9,7 +9,7 @@ import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
 import { CheckInModal } from "./CheckIn";
-import { BellIcon, CalendarIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, ResultsIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -30,11 +30,12 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   goals: { title: "Goals & plans", short: "Goals", side: "Goals", Icon: GoalIcon, Page: Goals },
   habits: { title: "Habits", short: "Habits", side: "Habits", Icon: HabitIcon, Page: Habits },
   schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: BellIcon, Page: Schedule },
-  money: { title: "The million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
+  money: { title: "Million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
 };
 const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
-const BOTTOM: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
+/** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
+const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
 
 export function YearApp({ user }: { user: User }) {
   const toast = useToast();
@@ -54,30 +55,59 @@ export function YearApp({ user }: { user: User }) {
   });
   const [modal, setModal] = useState<ModalSpec | null>(null);
   const [checkIn, setCheckIn] = useState(false);
+  const [more, setMore] = useState(false);
   const [modalKey, setModalKey] = useState(0);
   const [openGoals, setOpenGoals] = useState<Set<string>>(() => new Set());
   const [, setTick] = useState(0); // re-render for time-based UI (new day, notification permission)
   const saveTimer = useRef<number>(undefined);
+  const dirty = useRef(false);
+  const saving = useRef<Promise<void> | null>(null);
   const pendingDone = useRef<string | null>(null);
 
-  const persist = useCallback((next: State) => {
-    setSync(navigator.onLine ? "Saving to database…" : "Offline · not synced");
+  /** Saves the latest state if it has unsaved changes. Failed saves stay unsaved and are retried. */
+  const flush = useCallback(async () => {
     clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(async () => {
+    // One save at a time, so an older copy can never land after a newer one.
+    while (saving.current) await saving.current;
+    const next = Sref.current;
+    if (!next || !dirty.current) return;
+    saving.current = (async () => {
       try {
         await saveState(user, next);
-        setSync("✓ Saved to cloud");
+        if (Sref.current === next) { dirty.current = false; setSync("✓ Saved to cloud"); }
       } catch (err) {
         console.warn("[22] save failed:", describeError(err));
-        setSync("⚠ Database save failed · retry when online");
-      }
-    }, 600);
+        setSync("⚠ Database save failed · retrying");
+      } finally { saving.current = null; }
+    })();
+    await saving.current;
+  }, [user]);
+
+  const persist = useCallback(() => {
+    dirty.current = true;
+    setSync(navigator.onLine ? "Saving to database…" : "Offline · not synced");
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(flush, 600);
+  }, [flush]);
+
+  /** Picks up changes made on another device, unless there are unsaved ones here. */
+  const refresh = useCallback(async () => {
+    const before = Sref.current;
+    if (!before || dirty.current || document.hidden || !navigator.onLine) return;
+    try {
+      const remote = await loadState(user);
+      if (!remote || dirty.current || Sref.current !== before) return;
+      const next = normalize(remote);
+      if (JSON.stringify(next) === JSON.stringify(before)) return;
+      Sref.current = next;
+      setS(next);
+    } catch (err) { console.warn("[22] refresh failed:", describeError(err)); }
   }, [user]);
 
   const replaceState = useCallback((next: State) => {
     Sref.current = next;
     setS(next);
-    persist(next);
+    persist();
   }, [persist]);
 
   const update = useCallback((fn: (d: State) => void) => {
@@ -131,20 +161,22 @@ export function YearApp({ user }: { user: User }) {
     const cur = Sref.current;
     if (!cur) return;
     const k = today();
-    const alerts = dueAlerts(cur, k, toMinutes(nowHM())).filter((a) => cur.fired[a.key] !== a.day);
+    // What this device already showed. Kept off the account so an idle tab never saves over newer data.
+    let fired: Record<string, string> = {};
+    try { fired = JSON.parse(localStorage.getItem("22.fired") ?? "{}"); } catch {}
+    const alerts = dueAlerts(cur, k, toMinutes(nowHM())).filter((a) => fired[a.key] !== a.day);
     if (!alerts.length) return;
-    const next = structuredClone(cur);
     // Keys hold the time and lead, so drop old ones instead of letting them pile up.
-    for (const [key, day] of Object.entries(next.fired)) if (day < addDays(k, -1)) delete next.fired[key];
-    for (const a of alerts) next.fired[a.key] = a.day;
-    replaceState(next);
+    const next = Object.fromEntries(Object.entries(fired).filter(([, day]) => day >= addDays(k, -1)));
+    for (const a of alerts) next[a.key] = a.day;
+    try { localStorage.setItem("22.fired", JSON.stringify(next)); } catch {}
     for (const { key, before, slot } of alerts) {
       const st = slot.habit ? streak(slot.habit) : 0;
       const body = st ? `Keep your 🔥 streak of ${st} alive.` : slot.habit?.treat ? `Every check-in gets you closer to: ${slot.habit.treat}` : `Scheduled for ${slot.time}`;
       notify(`${alertLabel(before)}: ${slot.title}`, body, key,
         slot.habit ? { habit: slot.habit.id } : {}, slot.habit ? [{ action: "done", title: "✓ Done" }] : []);
     }
-  }, [replaceState]);
+  }, []);
 
   // Load the signed-in user's real account data from Supabase. New accounts start empty.
   useEffect(() => {
@@ -191,19 +223,27 @@ export function YearApp({ user }: { user: User }) {
       checkDue();
     })();
     return () => { alive = false; };
-  }, [user, persist, markHabit, checkDue, loadAttempt]);
+  }, [user, markHabit, checkDue, loadAttempt]);
 
   // Reminders, new-day rollover, online/offline and service-worker "Done" taps.
   useEffect(() => {
     let currentDay = today();
+    let ticks = 0;
     const tick = () => {
+      if (dirty.current) { if (navigator.onLine) void flush(); }
+      else if (++ticks % 3 === 0) void refresh();
       if (today() !== currentDay) { currentDay = today(); setTick((t) => t + 1); }
       checkDue();
     };
     const iv = window.setInterval(tick, 20000);
-    const onVisible = () => { if (!document.hidden) { tick(); setTick((t) => t + 1); } };
-    const onOnline = () => Sref.current && persist(Sref.current);
-    const onOffline = () => setSync("Offline · changes won’t sync");
+    const onVisible = () => {
+      if (document.hidden) { void flush(); return; } // leaving: don't wait for the save delay
+      tick();
+      void refresh();
+      setTick((t) => t + 1);
+    };
+    const onOnline = () => { setSync(""); void flush().then(refresh); };
+    const onOffline = () => setSync("Offline · changes save when you’re back online");
     const onSw = (e: MessageEvent) => { if (e.data?.done && Sref.current) markHabit(e.data.done, true); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
@@ -216,7 +256,7 @@ export function YearApp({ user }: { user: User }) {
       window.removeEventListener("offline", onOffline);
       navigator.serviceWorker?.removeEventListener("message", onSw);
     };
-  }, [checkDue, persist, markHabit]);
+  }, [checkDue, flush, refresh, markHabit]);
 
   const toggleSidebar = useCallback(() => setCollapsed((c) => {
     try { localStorage.setItem("22.sidebar", c ? "open" : "collapsed"); } catch {}
@@ -251,11 +291,10 @@ export function YearApp({ user }: { user: User }) {
   }, [update, toast]);
 
   const signOut = useCallback(async () => {
-    clearTimeout(saveTimer.current);
-    if (Sref.current) await saveState(user, Sref.current).catch(() => {});
+    await flush();
     try { sessionStorage.removeItem("22.checkin"); } catch {}
     await authSignOut();
-  }, [user]);
+  }, [flush]);
 
   const ctx = useMemo<YearCtx>(() => ({
     S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn,
@@ -322,7 +361,7 @@ export function YearApp({ user }: { user: User }) {
             </button>
             <Image src={logo} alt="" className="brand-logo lg:hidden w-11 h-auto" priority />
             <div className="min-w-0 flex items-baseline gap-3">
-              <h1 className="font-serif text-xl lg:text-[1.75rem] leading-tight whitespace-nowrap">{VIEWS[view].title}</h1>
+              <h1 className="font-serif text-lg sm:text-xl lg:text-[1.75rem] leading-tight truncate">{VIEWS[view].title}</h1>
               <p className="hidden 2xl:block text-sm text-muted/70 truncate">{greet}</p>
             </div>
           </div>
@@ -336,7 +375,8 @@ export function YearApp({ user }: { user: User }) {
             </button>
             <span className="hidden sm:block w-px h-8 bg-[var(--line)]" aria-hidden="true" />
             <button onClick={() => nav("settings")} className="dash-avatar" aria-label={`Account settings for ${user.email}`} title={`${user.email}${sync ? " · " + sync : ""}`}>
-              {initial}
+              {/* The sidebar's Settings link is hidden below lg, so show a gear there. */}
+              <GearIcon className="w-5 h-5 lg:hidden" /><span className="hidden lg:inline">{initial}</span>
             </button>
             <button onClick={signOut} className="dash-signout-btn hidden sm:inline-flex" aria-label="Sign out">
               <LogoutIcon className="w-5 h-5" /><span className="hidden xl:inline">Sign out</span>
@@ -349,7 +389,7 @@ export function YearApp({ user }: { user: User }) {
       </div>
 
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 safe-bottom">
-        <div className="max-w-xl mx-auto m-3 bg-panel/90 backdrop-blur-xl border border-white/10 text-cream rounded-2xl shadow-xl shadow-black/50 grid grid-cols-7 p-1.5">
+        <div className="max-w-xl mx-auto m-3 bg-panel/90 backdrop-blur-xl border border-white/10 text-cream rounded-2xl shadow-xl shadow-black/50 grid grid-cols-5 p-1.5">
           {BOTTOM.map((id) => {
             const { Icon, short } = VIEWS[id];
             return (
@@ -358,12 +398,52 @@ export function YearApp({ user }: { user: User }) {
               </button>
             );
           })}
+          <button onClick={() => setMore(true)} className={`nav-btn ${BOTTOM.includes(view) ? "" : "active"}`} aria-haspopup="dialog" aria-expanded={more}>
+            <MoreIcon /><span>More</span>
+          </button>
         </div>
       </nav>
 
+      {more && <MorePanel view={view} onNav={nav} onSignOut={signOut} onClose={() => setMore(false)} />}
       {checkIn && <CheckInModal onClose={() => setCheckIn(false)} />}
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
+  );
+}
+
+/** Every page in a panel from the right, for screens without the sidebar. */
+function MorePanel({ view, onNav, onSignOut, onClose }: { view: View; onNav: (v: View) => void; onSignOut: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref} className="more-panel" aria-label="All pages"
+      onClose={() => { if (!ref.current?.open) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} // the dimmed area outside the panel
+    >
+      <div className="flex flex-col p-3">
+        <div className="flex items-center justify-between pl-3 mb-2">
+          <h2 className="font-serif text-xl">Menu</h2>
+          <button type="button" onClick={onClose} className="tap p-2 rounded-lg hover:bg-white/10" aria-label="Close menu"><CloseIcon className="w-5 h-5" /></button>
+        </div>
+        <nav className="grid gap-1">
+          {[...SIDE, "settings" as const].map((id) => {
+            const { side, Icon } = VIEWS[id];
+            const Glyph = id === "settings" ? GearIcon : Icon;
+            return (
+              <button key={id} onClick={() => { onNav(id); onClose(); }} className={`more-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined}>
+                <Glyph className="w-5 h-5" />{side}
+              </button>
+            );
+          })}
+        </nav>
+        <button onClick={onSignOut} className="more-link text-flame mt-auto"><LogoutIcon className="w-5 h-5" />Sign out</button>
+      </div>
+    </dialog>
   );
 }
 

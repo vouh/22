@@ -60,7 +60,7 @@ export function Money() {
                 <p className={`font-serif text-lg ${{ in: "text-flame", out: "text-red-400", save: "" }[m.type]}`}>{{ in: "+", out: "−", save: "" }[m.type]}{money(S, m.amount)}</p>
                 <button
                   onClick={() => confirmModal(ctx, "Delete entry?", "This entry will be removed from your total.", () => update((d) => { d.money = d.money.filter((x) => x.id !== m.id); }))}
-                  className="text-muted/40 hover:text-red-400 px-1" aria-label="Delete"
+                  className="text-muted/60 hover:text-red-400 w-10 h-10 -mr-3 flex-none" aria-label="Delete"
                 >✕</button>
               </div>
             ))}

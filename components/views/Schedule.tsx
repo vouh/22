@@ -79,8 +79,8 @@ export function Schedule() {
       </div>
 
       <section className="card wk">
-        <div className="wk-row">
-          <span />
+        <div className="wk-row wk-days">
+          <span className="max-md:hidden" />
           {week.map((k) => (
             <button key={k} onClick={() => setSelected(k)} className={`wk-head ${k === now ? "today" : ""} ${k === selected ? "selected" : ""}`} aria-pressed={k === selected} aria-label={fmtDate(k)}>
               <span>{fromKey(k).toLocaleDateString(undefined, { weekday: "short" })}</span>
@@ -88,6 +88,20 @@ export function Schedule() {
             </button>
           ))}
         </div>
+
+        {/* Phones: the chosen day as a readable list */}
+        <ul className="md:hidden wk-list">
+          {slotsOn(S, selected).map((s) => (
+            <li key={s.key + s.time}>
+              <button onClick={() => editSlot(ctx, s)} className="row w-full text-left">
+                <span className="w-12 flex-none text-sm font-semibold text-flame">{s.time || "Any"}</span>
+                <i className="cal-habit-pip" style={{ background: s.color }} aria-hidden="true" />
+                <span className={`flex-1 min-w-0 text-sm font-medium leading-snug ${s.done ? "line-through text-muted/50" : ""}`}>{s.title}</span>
+              </button>
+            </li>
+          ))}
+          {!slotsOn(S, selected).length && <li className="empty">Nothing scheduled</li>}
+        </ul>
 
         {anyTime && (
           <div className="wk-row wk-any">
@@ -134,10 +148,10 @@ export function Schedule() {
             const habit = S.habits.find((h) => h.id === r.habitId);
             const title = r.title || habit?.title || "Reminder";
             return (
-              <div key={r.id} className="card flex items-center gap-3">
+              <div key={r.id} className="card flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="cal-habit-pip" style={{ background: habit ? colorOf(S, habit) : r.color }} aria-hidden="true" />
                 <p className={`font-serif text-2xl flex-none ${r.enabled ? "text-flame" : "text-muted/40"}`}>{r.time}</p>
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-[9rem]">
                   <p className={`font-medium truncate ${r.enabled ? "" : "text-muted/40"}`}>{title}</p>
                   <p className="text-xs text-muted/60 mt-0.5">
                     {r.date ? fmtDate(r.date) : dayList(r.days)} · {alertText(r.alerts)}{habit && habit.title !== title ? ` · ${habit.title}` : ""}
@@ -147,8 +161,8 @@ export function Schedule() {
                   onClick={() => update((d) => { const x = d.reminders.find((y) => y.id === r.id)!; x.enabled = !x.enabled; })}
                   className="btn-ghost btn-sm" aria-pressed={r.enabled} aria-label={`${title} alerts`}
                 >{r.enabled ? "On" : "Off"}</button>
-                <button onClick={() => entryForm(ctx, r)} className="text-muted/60 hover:text-cream px-1" aria-label={`Edit ${title}`}>✎</button>
-                <button onClick={() => deleteEntry(ctx, r)} className="text-muted/40 hover:text-red-400 px-1" aria-label={`Delete ${title}`}>✕</button>
+                <button onClick={() => entryForm(ctx, r)} className="text-muted/60 hover:text-cream w-10 h-10" aria-label={`Edit ${title}`}>✎</button>
+                <button onClick={() => deleteEntry(ctx, r)} className="text-muted/60 hover:text-red-400 w-10 h-10" aria-label={`Delete ${title}`}>✕</button>
               </div>
             );
           })}

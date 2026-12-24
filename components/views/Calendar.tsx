@@ -47,9 +47,9 @@ export function Calendar() {
                 aria-label={`${fmtDate(key)}, ${slots.length} scheduled${score.due ? `, ${score.done} of ${score.due} habits done` : ""}`}
               >
                 <span className="cal-num">{fromKey(key).getDate()}</span>
-                {/* Phones get dots; wider screens get titled bars. */}
+                {/* Phones get one dot per colour, filled when all of it is done; wider screens get titled bars. */}
                 <span className="cal-marks md:hidden" aria-hidden="true">
-                  {slots.map((s) => <i key={s.key + s.time} className="cal-dot" style={{ background: s.done ? s.color : "transparent", borderColor: s.color }} />)}
+                  {[...new Set(slots.map((s) => s.color))].slice(0, 8).map((c) => <i key={c} className="cal-dot" style={{ background: slots.every((s) => s.color !== c || s.done) ? c : "transparent", borderColor: c }} />)}
                 </span>
                 <span className="hidden md:grid gap-0.5 w-full" aria-hidden="true">
                   {slots.slice(0, MAX_CHIPS).map((s) => (
@@ -68,9 +68,9 @@ export function Calendar() {
         <button onClick={() => entryForm(ctx, undefined, { date: selected })} className="quiet-link">+ Reminder</button>
       </div>
       {agenda.length ? (
-        <div className="grid md:grid-cols-2 gap-2">
+        <div className="list md:grid md:grid-cols-2">
           {agenda.map((s) => (
-            <button key={s.key + s.time} onClick={() => editSlot(ctx, s)} className="card flex items-center gap-3 text-left">
+            <button key={s.key + s.time} onClick={() => editSlot(ctx, s)} className="row w-full text-left">
               <span className="cal-habit-pip" style={{ background: s.color }} aria-hidden="true" />
               <span className="flex-1 min-w-0">
                 <span className={`block font-medium truncate ${s.done ? "line-through text-muted/50" : ""}`}>{s.title}</span>

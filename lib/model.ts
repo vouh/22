@@ -1,4 +1,4 @@
-import type { Goal, Habit, Reminder, RepeatKind, Rule, State } from "./types";
+import type { Goal, Habit, Reminder, Rule, State } from "./types";
 
 export const DAY = 864e5;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -54,7 +54,6 @@ export const DEFAULT: State = {
   money: [],
   categories: ["Money", "Business", "Health", "Learning", "Relationships", "Personal"],
   notifyEmails: [],
-  fired: {},
 };
 
 export const normalize = (d: Partial<State>): State => {
@@ -72,52 +71,13 @@ export const NEW_RULE: Rule = { repeat: "daily", days: [0, 1, 2, 3, 4, 5, 6], ga
 function fillHabit(raw: Partial<Habit> & { time?: string; remind?: boolean }): Habit {
   const { time, remind, ...h } = raw;
   return {
-    id: uid(), title: "", goalId: "", color: "", pausedAt: "", treat: "", every: 7, claimed: 0, log: {}, skips: {},
+    id: uid(), title: "", goalId: "", color: "", pausedAt: "", treat: "", every: 7, claimed: 0, log: {}, skips: {}, misses: {},
     ...structuredClone(NEW_RULE),
     repeat: !h.days || h.days.length === 7 ? "daily" : "weekly",
     times: time ? [time] : [],
     alerts: remind === false ? [] : [...ALERTS],
     ...h,
   };
-}
-
-const KINDS: RepeatKind[] = ["once", "daily", "weekly", "interval", "monthly"];
-const isTime = (t: unknown): t is string => typeof t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
-
-/** Adds an imported plan. Goals and habits already here (same id or name) are left alone. */
-export function mergePlan(d: State, plan: unknown) {
-  const p = plan as { goals?: Partial<Goal>[]; habits?: Partial<Habit>[] } | null;
-  if (!p || !Array.isArray(p.goals) || !Array.isArray(p.habits)) throw new Error("not a plan");
-  const same = (a: { id: string; title: string }, b: { id?: string; title?: string }) =>
-    a.id === b.id || a.title.trim().toLowerCase() === String(b.title).trim().toLowerCase();
-  const ids = new Map<string, string>();
-  let goals = 0;
-  let habits = 0;
-  for (const g of p.goals) {
-    if (!g?.title) continue;
-    let goal = d.goals.find((x) => same(x, g));
-    if (!goal) {
-      goal = {
-        id: uid(), category: "", why: "", target: 0, current: 0, unit: "", deadline: "", createdAt: today(),
-        color: COLORS[d.goals.length % COLORS.length], ...g, title: String(g.title),
-        steps: (g.steps ?? []).map((s) => ({ id: uid(), text: String(s.text ?? s), done: false })),
-      };
-      d.goals.push(goal);
-      goals++;
-    }
-    if (g.id) ids.set(g.id, goal.id);
-  }
-  for (const h of p.habits) {
-    if (!h?.title || d.habits.some((x) => same(x, h))) continue;
-    const habit = fillHabit(h);
-    habit.goalId = ids.get(habit.goalId) ?? "";
-    habit.start ||= today(); // earlier days must not count as missed
-    habit.times = habit.times.filter(isTime);
-    if (!KINDS.includes(habit.repeat)) habit.repeat = "daily";
-    d.habits.push(habit);
-    habits++;
-  }
-  return { goals, habits };
 }
 
 /** Remove the exact starter-plan records shipped by the old demo seed. */
@@ -178,18 +138,46 @@ export function repeats(h: Habit, k: string) {
 /** Due that day: the rule lands on it and it wasn't skipped. */
 export const scheduled = (h: Habit, k: string) => !h.skips[k] && repeats(h, k);
 
+/** Days that count in every stat: due days, plus days done or missed under an earlier rule. */
+export const counts = (h: Habit, k: string) => !!h.log[k] || !!h.misses[k] || scheduled(h, k);
+
+/** Earliest day a habit has anything to count. */
+const firstDay = (h: Habit) => {
+  const logged = Object.keys(h.log).sort()[0];
+  return logged && logged < h.start ? logged : h.start;
+};
+
 /**
  * Changes when a habit repeats without rewriting its past: days the new rule
- * would add before today are skipped, so they don't turn into misses.
+ * would add before today are skipped, and misses it would drop are kept.
  */
-export function applyRule(h: Habit, rule: Rule, paused: boolean) {
+export function applyRule(h: Habit, rule: Rule, paused = false) {
   const before = { ...h };
   const k0 = today();
-  Object.assign(h, rule, { pausedAt: paused ? h.pausedAt || k0 : "" });
+  // Something already done today still counts, so that pause starts tomorrow.
+  Object.assign(h, rule, { pausedAt: paused ? h.pausedAt || (h.log[k0] ? addDays(k0, 1) : k0) : "" });
+  if (!paused) delete h.pausedByGoal;
   for (let i = 1; i <= 400; i++) {
     const k = addDays(k0, -i);
     if (h.start && k < h.start) break;
-    if (repeats(h, k) && !h.log[k] && !repeats(before, k)) h.skips[k] = true;
+    if (h.log[k] || h.skips[k] || h.misses[k]) continue;
+    if (repeats(h, k) && !repeats(before, k)) h.skips[k] = true;
+    else if (!repeats(h, k) && repeats(before, k)) h.misses[k] = true;
+  }
+}
+
+/** Paused days neither count nor break the streak, during the pause and after resuming. */
+export const pauseHabit = (h: Habit, paused: boolean) => applyRule(h, { ...h }, paused);
+
+/** Pauses a goal's active habits; resuming leaves habits that were paused on their own. */
+export function pauseGoal(d: State, id: string, paused: boolean) {
+  const goal = d.goals.find((g) => g.id === id);
+  if (!goal) return;
+  goal.paused = paused;
+  for (const h of d.habits) {
+    if (h.goalId !== id) continue;
+    if (paused && !h.pausedAt) { pauseHabit(h, true); h.pausedByGoal = true; }
+    else if (!paused && h.pausedByGoal) pauseHabit(h, false);
   }
 }
 
@@ -211,7 +199,7 @@ export function periodProgress(h: Habit, k = today()) {
   let due = 0;
   let done = 0;
   for (let d = first, i = 0; monthly ? d.slice(0, 7) === k.slice(0, 7) : i < 7; d = addDays(d, 1), i++) {
-    if (!scheduled(h, d)) continue;
+    if (!counts(h, d)) continue;
     due++;
     if (h.log[d]) done++;
   }
@@ -222,10 +210,10 @@ export function periodProgress(h: Habit, k = today()) {
 export function streak(h: Habit) {
   let k = today();
   let s = 0;
+  const first = firstDay(h);
   if (!h.log[k]) k = addDays(k, -1);
-  for (let i = 0; i < 1000; i++) {
-    if (h.start && k < h.start) break;
-    if (scheduled(h, k)) {
+  for (let i = 0; i < 1000 && k >= first; i++) {
+    if (counts(h, k)) {
       if (h.log[k]) s++;
       else break;
     }
@@ -258,12 +246,13 @@ export type Slot = {
 
 /** Everything planned on a day: habits at their own time plus schedule entries, earliest first. */
 export function slotsOn(S: State, k: string): Slot[] {
-  const slots: Slot[] = S.habits.filter((h) => scheduled(h, k)).flatMap((h) => (h.times.length ? h.times : [""]).map((time) => ({
+  const slots: Slot[] = S.habits.filter((h) => counts(h, k)).flatMap((h) => (h.times.length ? h.times : [""]).map((time) => ({
     key: `h:${h.id}`, title: h.title, time, color: colorOf(S, h), alerts: h.alerts, done: !!h.log[k], habit: h,
   })));
   for (const r of S.reminders) {
     if (!r.enabled || !entryOn(r, k)) continue;
     const habit = S.habits.find((h) => h.id === r.habitId);
+    if (habit && (habit.skips[k] || (habit.pausedAt && k >= habit.pausedAt))) continue; // paused or skipped habits stay quiet
     slots.push({
       key: `r:${r.id}`, title: r.title || habit?.title || "Reminder", time: r.time, color: habit ? colorOf(S, habit) : r.color,
       alerts: r.alerts, done: !!habit?.log[k], habit, entry: r,
@@ -317,7 +306,7 @@ export function emailsOn(S: State, k: string) {
 export const goalsDueOn = (S: State, k: string) => S.goals.filter((g) => g.deadline === k);
 
 export function dayScore(S: State, k: string) {
-  const due = S.habits.filter((h) => scheduled(h, k));
+  const due = S.habits.filter((h) => counts(h, k));
   const done = due.filter((h) => h.log[k]).length;
   return { due: due.length, done, pct: pct(done, due.length) };
 }
@@ -331,8 +320,9 @@ export function perfectDay(S: State, k: string) {
 export function perfectStreak(S: State) {
   let k = today();
   let s = 0;
+  const first = S.habits.map(firstDay).sort()[0] ?? k;
   if (!perfectDay(S, k)) k = addDays(k, -1);
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < 1000 && k >= first; i++) {
     const { due, done } = dayScore(S, k);
     if (due) {
       if (done === due) s++;
@@ -380,9 +370,15 @@ export function lastDays(n: number, end = today()) {
 
 export function habitRate(h: Habit, days: string[]) {
   // Today only counts once it's done; until then it is still open, not missed.
-  const due = days.filter((k) => (k < today() || (k === today() && h.log[k])) && scheduled(h, k));
+  const due = days.filter((k) => (k < today() || (k === today() && h.log[k])) && counts(h, k));
   const done = due.filter((k) => h.log[k]).length;
   return { due: due.length, done, pct: pct(done, due.length) };
+}
+
+/** Share of scheduled times done over the last 30 days. */
+export function consistency(habits: Habit[]) {
+  const r = rangeScore(habits, lastDays(30));
+  return { ...r, label: r.due ? `${Math.round(r.pct)}%` : "–" };
 }
 
 export function bestStreak(h: Habit) {
@@ -393,7 +389,7 @@ export function bestStreak(h: Habit) {
   let best = 0;
   const end = today();
   while (k <= end) {
-    if (scheduled(h, k)) {
+    if (counts(h, k)) {
       if (h.log[k]) { run++; best = Math.max(best, run); }
       else run = 0;
     }
@@ -402,16 +398,19 @@ export function bestStreak(h: Habit) {
   return best;
 }
 
-export function rangeScore(S: State, days: string[]) {
+/** Done against due over some days. Habits still open today aren't counted as missed. */
+export function rangeScore(habits: Habit[], days: string[]) {
   let due = 0;
   let done = 0;
-  for (const k of days) {
-    if (k > today()) continue;
-    const score = dayScore(S, k);
-    due += score.due;
-    done += score.done;
-  }
+  for (const h of habits) { const r = habitRate(h, days); due += r.due; done += r.done; }
   return { due, done, pct: pct(done, due) };
+}
+
+/** This week's done against everything planned for the week. */
+export function weekScore(S: State) {
+  const monday = weekStart(today());
+  const days = Array.from({ length: 7 }, (_, i) => dayScore(S, addDays(monday, i)));
+  return { due: days.reduce((t, d) => t + d.due, 0), done: days.reduce((t, d) => t + d.done, 0) };
 }
 
 export function trackedCategories(S: State) {
@@ -426,13 +425,7 @@ export function categoryProgress(S: State, category: string, days: string[]) {
     ? S.habits.filter((h) => ids.has(h.goalId))
     : S.habits.filter((h) => !h.goalId || !S.goals.some((g) => g.id === h.goalId));
   const goalsPct = goals.length ? goals.reduce((t, g) => t + goalProgress(S, g), 0) / goals.length : 0;
-  let due = 0;
-  let done = 0;
-  for (const h of habits) {
-    const rate = habitRate(h, days);
-    due += rate.due;
-    done += rate.done;
-  }
+  const { due, done, pct: habitPct } = rangeScore(habits, days);
   const best = habits.reduce((m, h) => Math.max(m, streak(h)), 0);
-  return { goals, habits, goalsPct, habitPct: pct(done, due), due, done, streak: best };
+  return { goals, habits, goalsPct, habitPct, due, done, streak: best };
 }

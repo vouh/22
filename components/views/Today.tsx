@@ -1,15 +1,15 @@
 "use client";
 
-import { addDays, colorOf, goalProgress, money, moneyTotals, pct, periodProgress, rangeScore, scheduled, streak, targetOf, today, treatInfo, weekStart, yearInfo } from "@/lib/model";
+import { colorOf, consistency, counts, goalProgress, money, moneyTotals, pct, periodProgress, streak, targetOf, today, treatInfo, weekScore, yearInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { deleteGoal, deleteHabit, goalForm, habitForm } from "../forms";
-import { CheckIcon, TrashIcon } from "../icons";
+import { goalForm, habitForm } from "../forms";
+import { CheckIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
-  <div className="card">
-    <p className="eyebrow">{label}</p>
-    <p className="font-serif text-3xl lg:text-4xl mt-3">{value}</p>
+  <div className="card max-sm:p-4">
+    <p className="text-xs font-semibold text-muted/60">{label}</p>
+    <p className="font-serif text-2xl lg:text-4xl mt-2 lg:mt-3">{value}</p>
   </div>
 );
 
@@ -22,60 +22,60 @@ function SectionHead({ title, action, onAction }: { title: string; action: strin
   );
 }
 
-export function HabitRow({ h }: { h: Habit }) {
-  const ctx = useYear();
-  const { S, markHabit } = ctx;
+function HabitRow({ h }: { h: Habit }) {
+  const { S, markHabit } = useYear();
   const done = !!h.log[today()];
   const st = streak(h);
   const meta = [h.times.join(", "), periodProgress(h).label, st > 1 ? `🔥 ${st}` : ""].filter(Boolean).join(" · ");
   return (
-    <div className="card flex items-center gap-4" style={{ borderLeft: `4px solid ${colorOf(S, h)}` }}>
-      <button onClick={() => markHabit(h.id)} className={`check ${done ? "done" : ""}`} aria-pressed={done} aria-label={`Mark ${h.title} done`}>
-        <CheckIcon />
+    <li>
+      <button onClick={() => markHabit(h.id)} className="row w-full text-left" aria-pressed={done} style={{ boxShadow: `inset 4px 0 ${colorOf(S, h)}` }}>
+        <span className={`check ${done ? "done" : ""}`} aria-hidden="true"><CheckIcon /></span>
+        <span className="flex-1 min-w-0">
+          <span className={`block font-medium leading-snug ${done ? "line-through text-muted/50" : ""}`}>{h.title}</span>
+          {meta && <span className="block text-xs text-muted/60 mt-1">{meta}</span>}
+        </span>
       </button>
-      <div className="flex-1 min-w-0">
-        <p className={`font-medium ${done ? "line-through text-muted/50" : ""}`}>{h.title}</p>
-        {meta && <p className="text-xs text-muted/60 mt-0.5">{meta}</p>}
-      </div>
-      <button onClick={() => deleteHabit(ctx, h)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${h.title}`} title="Delete habit">
-        <TrashIcon className="w-4 h-4" />
-      </button>
-    </div>
+    </li>
   );
 }
+
+const PARTS: [string, (t: string) => boolean][] = [
+  ["Morning", (t) => !!t && t < "12:00"], ["Afternoon", (t) => t >= "12:00" && t < "17:00"], ["Evening", (t) => t >= "17:00"], ["Any time", (t) => !t],
+];
 
 export function Today() {
   const ctx = useYear();
   const { S, nav, claimTreat, toggleStep, openCheckIn } = ctx;
   const y = yearInfo(S);
   const k = today();
-  const habits = S.habits.filter((h) => scheduled(h, k)).sort((a, b) => (a.times[0] ?? "").localeCompare(b.times[0] ?? ""));
+  const habits = S.habits.filter((h) => counts(h, k)).sort((a, b) => (a.times[0] ?? "").localeCompare(b.times[0] ?? ""));
   const doneCount = habits.filter((h) => h.log[k]).length;
   const treats = S.habits.map((h) => ({ h, t: treatInfo(h) })).filter((x) => x.h.treat && x.t.available > 0);
   const steps = S.goals.flatMap((g) => g.steps.filter((s) => !s.done).slice(0, 1).map((s) => ({ g, s }))).slice(0, 3);
-  const monday = weekStart(k);
-  const week = rangeScore(S, Array.from({ length: 7 }, (_, i) => addDays(monday, i)));
+  const week = weekScore(S);
   const { earned } = moneyTotals(S);
   const target = targetOf(S);
 
   return (
     <>
-      <section className="card-dark lg:p-10">
+      <section className="card-dark max-sm:p-5 lg:p-10">
         <p className="eyebrow">Year 22</p>
-        <p className="font-serif text-3xl lg:text-5xl mt-4">Day {y.day} <span className="text-muted/50 text-xl lg:text-3xl">of {y.total}</span></p>
-        <div className="flex items-center gap-4 mt-8">
+        <p className="font-serif text-3xl lg:text-5xl mt-2 lg:mt-4">Day {y.day} <span className="text-muted/50 text-xl lg:text-3xl">of {y.total}</span></p>
+        <div className="flex items-center gap-4 mt-4 lg:mt-8">
           <div className="bar flex-1"><i style={{ width: `${y.pct}%` }} /></div>
           <span className="eyebrow">{y.left} days left</span>
         </div>
       </section>
 
-      <section className="grid grid-cols-3 gap-3 lg:gap-4 mt-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mt-4">
         <Stat label="Habits" value={`${doneCount}/${habits.length}`} />
         <Stat label="This week" value={`${week.done}/${week.due}`} />
+        <Stat label="Consistency · 30 days" value={consistency(S.habits).label} />
         <Stat label="Million" value={`${pct(earned, target).toFixed(earned ? 1 : 0)}%`} />
       </section>
 
-      <div className="grid lg:grid-cols-5 gap-8 mt-10">
+      <div className="grid lg:grid-cols-5 gap-8 mt-7 lg:mt-10">
         <section className="lg:col-span-3">
           <div className="flex items-baseline justify-between mb-4 gap-3">
             <h2 className="font-serif text-xl">Today</h2>
@@ -85,7 +85,17 @@ export function Today() {
             </div>
           </div>
           {habits.length ? (
-            <div className="space-y-2">{habits.map((h) => <HabitRow key={h.id} h={h} />)}</div>
+            <div className="space-y-5">
+              {PARTS.map(([name, fits]) => {
+                const part = habits.filter((h) => fits(h.times[0] ?? ""));
+                return part.length > 0 && (
+                  <section key={name}>
+                    <h3 className="eyebrow mb-2 px-1 flex justify-between"><span>{name}</span><span>{part.filter((h) => h.log[k]).length}/{part.length}</span></h3>
+                    <ul className="list">{part.map((h) => <HabitRow key={h.id} h={h} />)}</ul>
+                  </section>
+                );
+              })}
+            </div>
           ) : (
             <div className="card empty">Nothing scheduled</div>
           )}
@@ -136,9 +146,6 @@ export function Today() {
                       <p className="font-medium">{s.text}</p>
                       <p className="text-xs text-muted/60 mt-0.5">{g.title}</p>
                     </div>
-                    <button onClick={() => deleteGoal(ctx, g)} className="p-1.5 rounded-lg text-red-400/80 hover:text-red-400 hover:bg-white/10" aria-label={`Delete ${g.title}`} title="Delete goal">
-                      <TrashIcon className="w-4 h-4" />
-                    </button>
                   </div>
                 ))}
               </div>
