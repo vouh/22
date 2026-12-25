@@ -8,27 +8,39 @@ import { SITE_URL as SITE } from "./site";
 /** Keep in sync with Supabase → Auth → Providers → Email → "Email OTP Expiration". */
 export const CODE_TTL_MIN = 10;
 
-const C = { night: "#0b0603", panel: "#1a0f08", line: "#3a2414", cream: "#FFF5E8", muted: "#bfae9b", gold: "#FFD27A", flame: "#FF9A1F" };
-const SERIF = "Georgia,'Times New Roman',serif";
+/** Mustar Plan brand colours. `navy` is also the background of public/brand/mustar-email.png. */
+const C = { navy: "#001242", blue: "#0072d7", teal: "#08a8c2", purple: "#6d28d9", page: "#eeeffa", card: "#ffffff", line: "#dfe1f2", soft: "#f5f3ff", text: "#4b5478", faint: "#646c8c" };
 const SANS = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const LINK = `color:${C.purple};text-decoration:none;font-weight:600`;
 
-/** Shared frame: logo, eyebrow, panel with content, footer. */
+const heading = (text: string) => `<h1 style="margin:0 0 12px;font-family:${SANS};font-size:26px;line-height:1.25;font-weight:800;letter-spacing:-.02em;color:${C.navy}">${text}</h1>`;
+const lead = (text: string) => `<p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.text}">${text}</p>`;
+const note = (text: string) => `<p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.faint}">${text}</p>`;
+const codeBox = (code: string) => `<div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.soft};border:1px solid #d6c8fa;text-align:center">
+        <span style="font-family:${SANS};font-size:32px;font-weight:800;letter-spacing:5px;white-space:nowrap;color:${C.navy};padding-left:5px">${escapeHtml(code)}</span>
+      </div>`;
+
+/** Shared frame: navy header with the logo, brand stripe, white card with content, footer. */
 function layout({ preheader, eyebrow, body }: { preheader: string; eyebrow: string; body: string }) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"></head>
-<body style="margin:0;padding:0;background:${C.night}">
+  const stripe = [C.blue, C.teal, C.purple].map((c) => `<td width="33.33%" height="4" bgcolor="${c}" style="height:4px;font-size:0;line-height:0;background:${c}">&nbsp;</td>`).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head>
+<body style="margin:0;padding:0;background:${C.page}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.night}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.page}" style="background:${C.page}">
 <tr><td align="center" style="padding:32px 16px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
-    <tr><td align="center" style="padding-bottom:20px">
-      <span style="font-family:${SANS};font-size:22px;font-weight:800;color:${C.cream}">Mu<span style="color:${C.flame}">st&#9733;r</span> Plan</span>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
+    <tr><td align="center" bgcolor="${C.navy}" style="background:${C.navy};border-radius:20px 20px 0 0;padding:28px 20px 24px">
+      <a href="${SITE}" style="text-decoration:none;color:#ffffff"><img src="${SITE}/brand/mustar-email.png" width="224" height="28" alt="${SITE_NAME}" style="display:block;margin:0 auto;border:0;width:224px;height:28px;font-family:${SANS};font-size:24px;font-weight:800;line-height:28px;color:#ffffff"></a>
+      <p style="margin:12px 0 0;font-family:${SANS};font-size:11px;letter-spacing:.2em;color:#b9c2e6">PLAN <span style="color:#a67bff">&bull;</span> ORGANISE <span style="color:#a67bff">&bull;</span> ACHIEVE</p>
     </td></tr>
-    <tr><td style="background:${C.panel};border:1px solid ${C.line};border-radius:20px;padding:32px 28px;background-image:radial-gradient(70% 90% at 100% 0%,rgba(255,154,31,.16),transparent 60%)">
-      <p style="margin:0 0 6px;font-family:${SANS};font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:${C.flame}">${escapeHtml(eyebrow)}</p>
+    <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${stripe}</tr></table></td></tr>
+    <tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-top:0;border-radius:0 0 20px 20px;padding:30px 28px 32px">
+      <p style="margin:0 0 8px;font-family:${SANS};font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:${C.purple}">${escapeHtml(eyebrow)}</p>
       ${body}
     </td></tr>
-    <tr><td align="center" style="padding:20px 8px 0;font-family:${SANS};font-size:12px;line-height:1.6;color:#7d6c5c">
-      <a href="${SITE}" style="color:${C.gold};text-decoration:none">${SITE_NAME}</a> · one day at a time
+    <tr><td align="center" style="padding:22px 8px 0;font-family:${SANS};font-size:12px;line-height:1.8;color:${C.faint}">
+      <a href="${SITE}" style="${LINK}">Open ${SITE_NAME}</a> &nbsp;&middot;&nbsp; <a href="${SITE}/privacy" style="${LINK}">Privacy</a> &nbsp;&middot;&nbsp; <a href="${SITE}/terms" style="${LINK}">Terms</a><br>
+      &copy; ${new Date().getFullYear()} ${SITE_NAME}. All rights reserved.
     </td></tr>
   </table>
 </td></tr>
@@ -41,12 +53,10 @@ export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
   const name = reset ? "password reset code" : "sign-in code";
   const ignore = `If you didn't ${reset ? "ask to reset your password" : "try to sign in"}, you can ignore this email`;
   const body = `
-      <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your ${name}</h1>
-      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code in ${SITE_NAME} to ${reset ? "choose a new password" : "finish signing in"}.</p>
-      <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
-        <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(otp)}</span>
-      </div>
-      <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">It expires in ${CODE_TTL_MIN} minutes. ${ignore}; your account is safe.</p>`;
+      ${heading(`Your ${name}`)}
+      ${lead(`Enter this code in ${SITE_NAME} to ${reset ? "choose a new password" : "finish signing in"}.`)}
+      ${codeBox(otp)}
+      ${note(`It expires in ${CODE_TTL_MIN} minutes. ${ignore}; your account is safe.`)}`;
   return {
     subject: `${otp} is your ${SITE_NAME} ${name}`,
     html: layout({ preheader: `Your code is ${otp}. It expires in ${CODE_TTL_MIN} minutes.`, eyebrow: reset ? "Password" : "Sign in", body }),
@@ -56,12 +66,10 @@ export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
 
 export function accessEmail(code: string) {
   const body = `
-      <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your access code</h1>
-      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Tap Your profile and enter this code, then sign in with your password.</p>
-      <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
-        <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(code)}</span>
-      </div>
-      <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">You can change it any time in Settings. If you didn't ask for this, you can ignore this email.</p>`;
+      ${heading(`Your access code`)}
+      ${lead(`Tap Your profile and enter this code, then sign in with your password.`)}
+      ${codeBox(code)}
+      ${note(`You can change it any time in Settings. If you didn't ask for this, you can ignore this email.`)}`;
   return {
     subject: `Your ${SITE_NAME} access code`,
     html: layout({ preheader: "Tap Your profile and enter it.", eyebrow: "Access code", body }),
@@ -72,15 +80,15 @@ export function accessEmail(code: string) {
 export function remindersEmail(items: { time: string; title: string; before: number; color: string }[]) {
   const rows = items.map((i) => `
       <tr>
-        <td style="padding:12px 0;border-top:1px solid ${C.line};width:84px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.flame}">${escapeHtml(i.time)}<br><span style="font-size:12px;font-weight:600;color:${C.muted}">${alertLabel(i.before)}</span></td>
-        <td style="padding:12px 0 12px 12px;border-top:1px solid ${C.line};border-left:4px solid ${escapeHtml(i.color)};font-family:${SANS};font-size:15px;line-height:1.5;color:${C.cream}">${escapeHtml(i.title)}</td>
+        <td style="padding:12px 0;border-top:1px solid ${C.line};width:84px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.purple}">${escapeHtml(i.time)}<br><span style="font-size:12px;font-weight:600;color:${C.faint}">${alertLabel(i.before)}</span></td>
+        <td style="padding:12px 0 12px 12px;border-top:1px solid ${C.line};border-left:4px solid ${escapeHtml(i.color)};font-family:${SANS};font-size:15px;line-height:1.5;font-weight:600;color:${C.navy}">${escapeHtml(i.title)}</td>
       </tr>`).join("");
   const one = items.length === 1 ? items[0] : null;
   const title = one ? (one.before ? `Starts in ${one.before} minutes` : "Time for this") : `${items.length} things coming up`;
   const body = `
-      <h1 style="margin:0 0 18px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">${title}</h1>
+      ${heading(title)}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
-      <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${C.flame};background-image:linear-gradient(135deg,#FFD27A,#FF9A1F 55%,#F07A12);font-family:${SANS};font-size:14px;font-weight:800;color:#1a0c02;text-decoration:none">Open ${SITE_NAME}</a></div>`;
+      <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:13px 24px;border-radius:999px;background:${C.purple};font-family:${SANS};font-size:14px;font-weight:700;color:#ffffff;text-decoration:none">Open ${SITE_NAME}</a></div>`;
   return {
     subject: one ? `${alertLabel(one.before)}: ${one.title}` : `${items.length} things on your schedule`,
     html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Schedule", body }),
