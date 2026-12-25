@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       image = hero?.image ?? "";
       if (!image) { // the old table is empty once a picture has moved to the bucket
         const { data: file, error: fileError } = await admin.storage.from(HERO_BUCKET).download(heroPath(found.user.id));
-        if (file) image = `data:image/jpeg;base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+        if (file) image = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
         else console.warn("[22] hero image failed", fileError); // the code still opens the rest of the look
       }
     }

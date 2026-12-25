@@ -193,11 +193,11 @@ create policy "own hero" on public.year22_heroes
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
--- Personal pictures live in a private bucket: compressed JPEGs, 2 MB at most, one per person
+-- Personal pictures live in a private bucket: compressed WebP (or JPEG from Safari), 2 MB at most, one per person
 -- at "<user id>/hero.jpg". Pictures still in year22_heroes move here when next loaded or changed.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('heroes', 'heroes', false, 2097152, array['image/jpeg'])
-on conflict (id) do update set public = false, file_size_limit = 2097152, allowed_mime_types = array['image/jpeg'];
+values ('heroes', 'heroes', false, 2097152, array['image/webp', 'image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = 2097152, allowed_mime_types = array['image/webp', 'image/jpeg'];
 
 drop policy if exists "own hero picture" on storage.objects;
 create policy "own hero picture" on storage.objects

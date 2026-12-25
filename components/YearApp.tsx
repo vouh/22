@@ -6,7 +6,7 @@ import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoDa
 import { notify } from "@/lib/notify";
 import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
-import logoLg from "@/public/brand/logo-lg.png";
+import logoLg from "@/public/brand/logo-lg.webp";
 import { pickedDesign, SITE_NAME } from "@/lib/plans";
 import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";

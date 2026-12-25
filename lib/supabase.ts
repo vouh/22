@@ -123,7 +123,7 @@ export async function loadHero(u: User): Promise<string> {
 export async function saveHero(u: User, image: string) {
   const file = await (await fetch(image)).blob();
   // Each device keeps its own copy, so the file itself isn't cached and a new picture shows at once.
-  const { error } = await pictures().upload(heroPath(u.id), file, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
+  const { error } = await pictures().upload(heroPath(u.id), file, { upsert: true, contentType: file.type, cacheControl: "0" });
   if (error) throw error;
   const { error: oldError } = await client().from(OLD_HEROES).delete().eq("user_id", u.id);
   if (oldError) throw oldError;

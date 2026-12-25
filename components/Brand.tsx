@@ -1,5 +1,5 @@
 import Image from "next/image";
-import logo from "@/public/brand/logo.png";
+import logo from "@/public/brand/logo.webp";
 import { SITE_NAME } from "@/lib/plans";
 
 /** Mustar's own star: five points, tilted, with one arm reaching up. Drawn in a 100 x 100 box. */

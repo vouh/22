@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { cleanDesign, colorsOf, FONTS, mottoOf, paletteFor, PALETTES, readable, SUB_MAX, TITLE_MAX, type Design as DesignType } from "@/lib/design";
 import { uid } from "@/lib/model";
 import { authMessage, removeHero, saveHero } from "@/lib/supabase";
-import original from "@/public/img/hero.jpg";
+import original from "@/public/img/hero.webp";
 import { paletteOf } from "@/lib/plans";
 import { PeopleCollage } from "../PeopleCollage";
 import { ThemeToggle, useLook } from "../Theme";
@@ -14,7 +14,7 @@ import { useYear } from "../YearContext";
 const COLOR_FIELDS = [["accent", "Accent"], ["background", "Background"], ["text", "Text"]] as const;
 const FONT_FIELDS = [["heading", "Headings", "Fraunces"], ["body", "Text", "Plus Jakarta Sans"]] as const;
 
-/** Shrinks a photo to a small JPEG. Redrawing it also drops hidden data such as where it was taken. */
+/** Shrinks a photo to a small WebP, or a JPEG where the browser can't make WebP (Safari). Redrawing it also drops hidden data such as where it was taken. */
 async function shrink(file: File) {
   const photo = await createImageBitmap(file);
   let size = Math.min(1, 1200 / Math.max(photo.width, photo.height));
@@ -23,10 +23,11 @@ async function shrink(file: File) {
     canvas.width = Math.max(1, Math.round(photo.width * size));
     canvas.height = Math.max(1, Math.round(photo.height * size));
     const c = canvas.getContext("2d")!;
-    c.fillStyle = "#fff"; // JPEG has no transparency
+    c.fillStyle = "#fff"; // the JPEG fallback has no transparency
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.drawImage(photo, 0, 0, canvas.width, canvas.height);
-    const src = canvas.toDataURL("image/jpeg", 0.8);
+    const webp = canvas.toDataURL("image/webp", 0.8);
+    const src = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.8);
     if (src.length < 600_000) return src;
   }
   throw new Error("too large");

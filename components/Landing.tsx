@@ -1,5 +1,5 @@
 import Image from "next/image";
-import hero from "@/public/img/hero.jpg";
+import hero from "@/public/img/hero.webp";
 import { mottoOf } from "@/lib/design";
 import { paletteOf } from "@/lib/plans";
 import { Brand } from "./Brand";

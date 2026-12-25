@@ -29,7 +29,7 @@ type LookCtx = {
 };
 
 const EMPTY: Look = { code: "", owner: false, design: NO_DESIGN, hero: { v: "", src: "" } };
-const IMAGE = "data:image/jpeg;base64,";
+const IMAGE = /^data:image\/(webp|jpeg);base64,/;
 
 const read = <T,>(key: string): Partial<T> => { try { return JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { return {}; } };
 const store = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
@@ -56,7 +56,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setChosen(saved === "light" || saved === "dark" ? saved : window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
       const l = read<{ code: string; owner: boolean; design: unknown }>("22.look");
       const h = read<Look["hero"]>("22.hero");
-      const src = typeof h.src === "string" && h.src.startsWith(IMAGE) ? h.src : "";
+      const src = typeof h.src === "string" && IMAGE.test(h.src) ? h.src : "";
       setLookState({ code: typeof l.code === "string" ? l.code : "", owner: l.owner === true, design: cleanDesign(l.design), hero: { v: src && typeof h.v === "string" ? h.v : "", src } });
       // Set before the first paint by the script in app/layout.tsx.
       applied.current = [...document.documentElement.style].filter((k) => k.startsWith("--"));

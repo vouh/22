@@ -13,7 +13,8 @@
     "db:access": "node scripts/migrate.mts 20261225180000_access_codes",
     "db:codes": "node scripts/migrate.mts 20261225200000_number_codes",
     "db:address": "node scripts/migrate.mts 20261225220000_reminder_address",
-    "db:pictures": "node scripts/migrate.mts 20261225230000_picture_bucket"
+    "db:pictures": "node scripts/migrate.mts 20261225230000_picture_bucket",
+    "db:webp": "node scripts/migrate.mts 20261225233000_webp_pictures"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",
