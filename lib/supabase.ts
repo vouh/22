@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { State, User } from "./types";
+import type { Account, State, User } from "./types";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -62,10 +62,30 @@ export const verifyResetCode = async (email: string, token: string) => {
   if (error) throw error;
 };
 
+/** Calls one of this site's own routes as the signed-in user. */
+async function api<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const { data } = await client().auth.getSession();
+  const res = await fetch(path, {
+    method,
+    headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+  return res.json();
+}
+
 export const updatePassword = async (password: string) => {
-  const { error } = await client().auth.updateUser({ password });
+  await api("/api/auth/password", "POST", { password });
+  // Picks up that a temporary password has been replaced.
+  const { error } = await client().auth.refreshSession();
   if (error) throw error;
 };
+
+// Owner only; the server refuses everyone else.
+export const listAccounts = () => api<Account[]>("/api/accounts", "GET");
+export const addAccount = (a: { name: string; email: string; password: string }) => api<Account>("/api/accounts", "POST", a);
+export const suspendAccount = (id: string, suspended: boolean) => api<Account>("/api/accounts", "PATCH", { id, suspended });
+export const deleteAccount = (id: string) => api<{ ok: true }>("/api/accounts", "DELETE", { id });
 
 export function authMessage(err: unknown) {
   const e = err as { code?: string; message?: string; detail?: string };
@@ -83,6 +103,14 @@ export function authMessage(err: unknown) {
       over_email_send_rate_limit: "Too many emails sent. Wait a minute and try again.",
       signup_disabled: "New sign-ups are turned off for 22.",
       same_password: "Pick a password that's different from your old one.",
+      user_banned: "This account is suspended.",
+      session_expired: "You've been signed out. Sign in again.",
+      password_failed: "Couldn't finish changing your password. Try again with a different one.",
+      not_owner: "Only the owner can manage accounts.",
+      account_exists: "That email already has an account.",
+      account_not_found: "That account is no longer here.",
+      accounts_not_ready: "Accounts aren't set up in the database yet. Run supabase/schema.sql in Supabase first.",
+      accounts_failed: "That didn't work. Try again in a moment.",
       otp_expired: "That code is wrong or has expired. Send a new one.",
       otp_disabled: "Email codes are turned off in Supabase Auth settings.",
       code_send_failed: "Couldn't send the code email. Try again in a moment.",

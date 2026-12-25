@@ -196,6 +196,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
         }
         else {
           data = normalize(structuredClone(DEFAULT));
+          data.profile.name = user.name;
           await saveState(user, data);
         }
       } catch (err) {

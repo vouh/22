@@ -15,10 +15,11 @@ const COPY: Record<AuthMode, { title: string; hint?: string; button: string; bus
   signin: { title: "Sign in", button: "Sign in", busy: "Signing in…" },
   forgot: { title: "Reset password", hint: "We'll email you a code to set a new one.", button: "Send code", busy: "Sending…" },
   reset: { title: "New password", button: "Save password", busy: "Saving…" },
+  first: { title: "Choose your password", hint: "Replace the temporary password with one only you know.", button: "Save password", busy: "Saving…" },
   recovery: { title: "New password", button: "Save password", busy: "Saving…" },
 };
 
-export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMode; userEmail?: string; onMode: (m: AuthMode) => void; onClose: () => void }) {
+export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode: AuthMode; userEmail?: string; onMode: (m: AuthMode) => void; onDone: () => void; onClose: () => void }) {
   const toast = useToast();
   const [email, setEmail] = useState(userEmail ?? "");
   const [password, setPassword] = useState("");
@@ -37,7 +38,7 @@ export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMod
   const pwRef = useRef<HTMLInputElement>(null);
   const hasEmail = mode === "signin" || mode === "forgot";
   const hasPassword = mode !== "forgot";
-  const needsConfirm = mode === "reset" || mode === "recovery";
+  const needsConfirm = mode === "reset" || mode === "recovery" || mode === "first";
   const copy = COPY[mode];
 
   useEffect(() => {
@@ -76,10 +77,10 @@ export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMod
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && mode !== "first") onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [mode, onClose]);
 
   async function resendReset() {
     setBusy(true);
@@ -105,8 +106,8 @@ export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMod
       if (mode === "signin") { setCodeLen(await sendCode(clean, password)); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(clean); }
       else if (mode === "forgot") { await sendResetCode(clean); switchMode("reset"); setPassword(""); setWait(RESEND_WAIT); }
       // Once the code is accepted Root switches to "recovery", so a rejected password can be retried without it.
-      else if (mode === "reset") { await verifyResetCode(clean, code); await updatePassword(password); toast("Password updated. You're in."); onClose(); }
-      else if (mode === "recovery") { await updatePassword(password); toast("Password updated. You're in."); onClose(); }
+      else if (mode === "reset") { await verifyResetCode(clean, code); await updatePassword(password); toast("Password updated. You're in."); onDone(); }
+      else if (mode === "recovery" || mode === "first") { await updatePassword(password); toast("Password updated. You're in."); onDone(); }
     } catch (err) {
       setError(authMessage(err));
     } finally {
@@ -170,12 +171,12 @@ export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMod
   return (
     <section
       className="fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && mode !== "first") onClose(); }}
     >
       <form onSubmit={submit} className="relative w-full max-w-[20rem] bg-panel border border-white/10 rounded-2xl shadow-2xl shadow-black/40 px-6 pt-6 pb-5" noValidate>
-        <button type="button" onClick={onClose} className="absolute right-3 top-3 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
+        {mode !== "first" && <button type="button" onClick={onClose} className="absolute right-3 top-3 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
           <CloseIcon className="w-4 h-4" />
-        </button>
+        </button>}
         <div className="flex flex-col items-center text-center">
           <Image src={logo} alt="22" className="brand-logo w-16 h-auto" priority />
           <h1 className="mt-3 text-lg font-bold tracking-tight">{copy.title}</h1>
@@ -234,6 +235,11 @@ export function AuthDialog({ mode, userEmail, onMode, onClose }: { mode: AuthMod
             {wait > 0
               ? <span className="tabular-nums">Resend in {wait}s</span>
               : <button type="button" onClick={resendReset} disabled={busy} className="quiet-link !text-xs">Send a new code</button>}
+          </p>
+        )}
+        {mode === "first" && (
+          <p className="mt-4 text-center text-xs text-muted/70">
+            <button type="button" onClick={onClose} className="font-semibold text-flame hover:text-muted">Sign out</button>
           </p>
         )}
         {(mode === "forgot" || mode === "reset") && !userEmail && (

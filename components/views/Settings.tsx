@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { authMessage, sendResetCode } from "@/lib/supabase";
+import { Accounts } from "../Accounts";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
@@ -114,6 +115,8 @@ export function Settings() {
         <button onClick={() => { void signOut(); }} className="btn-ghost btn-sm">Sign out</button>
         </div>
       </section>
+
+      {user.owner && <Accounts />}
     </div>
   );
 }

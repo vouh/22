@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isSuspended } from "@/lib/accounts-server";
 import { codeEmail } from "@/lib/email-templates";
 import { env, sendEmail } from "@/lib/resend";
 
@@ -14,11 +15,11 @@ export async function POST(request: Request) {
 
   try {
     const admin = createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: list, error: listError } = await admin.auth.admin.listUsers();
+    const { data: list, error: listError } = await admin.auth.admin.listUsers({ perPage: 1000 });
     if (listError) throw listError;
     const user = list.users.find((u) => u.email?.toLowerCase() === email);
     const recent = !!user?.recovery_sent_at && Date.now() - Date.parse(user.recovery_sent_at) < COOLDOWN_MS;
-    if (user && !recent) {
+    if (user && !isSuspended(user) && !recent) {
       const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
       if (error) throw error;
       await sendEmail({ to: [email], ...codeEmail(data.properties.email_otp, "reset") });

@@ -135,6 +135,16 @@ export function repeats(h: Habit, k: string) {
   }
 }
 
+/** Why a habit isn't due on a day, for lists that show it anyway. */
+export function notDueReason(h: Habit, k: string) {
+  if (h.pausedAt && k >= h.pausedAt) return "Paused";
+  if (h.repeat === "once") return h.start ? `Once on ${fmtDate(h.start)}` : "No date picked";
+  if (h.start && k < h.start) return `Starts ${fmtDate(h.start)}`;
+  if (h.end && k > h.end) return `Ended ${fmtDate(h.end)}`;
+  if (h.repeat === "weekly" && !h.days.length) return "No days picked";
+  return ruleText({ ...h, times: [], end: "" }).replace(" · any time", "");
+}
+
 /** Due that day: the rule lands on it and it wasn't skipped. */
 export const scheduled = (h: Habit, k: string) => !h.skips[k] && repeats(h, k);
 

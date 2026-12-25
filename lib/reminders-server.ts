@@ -1,6 +1,7 @@
 // Server-only: finds schedule alerts that are due in each user's timezone
 // and emails them through Resend. Called by the cron route every few minutes.
 import { createClient } from "@supabase/supabase-js";
+import { isSuspended } from "./accounts-server";
 import { dueAlerts, normalize, type Alert } from "./model";
 import { remindersEmail } from "./email-templates";
 import { env, sendEmail as send } from "./resend";
@@ -37,6 +38,8 @@ export async function sendDueReminders(now = new Date()) {
     const { day, minutes } = localClock(S.profile.timezone || FALLBACK_TZ, now);
     const items = dueAlerts(S, day, minutes);
     if (!items.length) continue;
+    const { data: owner } = await db.auth.admin.getUserById(row.user_id);
+    if (owner.user && isSuspended(owner.user)) continue; // suspended accounts get no emails
 
     // Claim each item first; only rows actually inserted are ours to send.
     const { data: claimed, error: claimError } = await db

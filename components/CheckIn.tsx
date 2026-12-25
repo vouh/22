@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addDays, colorOf, fromKey, pct, periodProgress, repeats, streak, today, yearInfo } from "@/lib/model";
+import { addDays, colorOf, fromKey, notDueReason, pct, periodProgress, repeats, streak, today, yearInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
 import { CheckIcon, CloseIcon } from "./icons";
 import { useYear } from "./YearContext";
@@ -41,6 +41,7 @@ export function CheckInModal({ onClose }: { onClose: () => void }) {
   const done = counted.filter((h) => h.log[day]).length;
   const hour = new Date().getHours();
   const greet = `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}${S.profile.name ? `, ${S.profile.name}` : ""}`;
+  const notDue = S.habits.filter((h) => !due.includes(h));
   const others = S.habits.filter((h) => !S.goals.some((g) => g.id === h.goalId));
 
   useEffect(() => {
@@ -82,13 +83,26 @@ export function CheckInModal({ onClose }: { onClose: () => void }) {
           <section key={g.id}>
             <p className="eyebrow flex items-center gap-2"><i className="cal-habit-pip" style={{ background: g.color }} aria-hidden="true" />Goal {i + 1}</p>
             <h3 className="font-serif text-lg mt-1 mb-3">{g.title}</h3>
-            {g.paused ? <p className="text-sm text-muted/60">Paused</p> : list(S.habits.filter((h) => h.goalId === g.id))}
+            {g.paused && !due.some((h) => h.goalId === g.id) ? <p className="text-sm text-muted/60">Paused</p> : list(S.habits.filter((h) => h.goalId === g.id))}
           </section>
         ))}
         {others.length > 0 && (
           <section>
             <p className="eyebrow mb-3 flex items-center gap-2"><i className="cal-habit-pip" style={{ background: colorOf(S, others[0]) }} aria-hidden="true" />Other habits</p>
             {list(others)}
+          </section>
+        )}
+        {notDue.length > 0 && (
+          <section>
+            <p className="eyebrow mb-3">{isToday ? "Not due today" : "Not due this day"} · {notDue.length}</p>
+            <ul className="space-y-2">
+              {notDue.map((h) => (
+                <li key={h.id} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0">{h.title}</span>
+                  <span className="text-xs text-muted/60 flex-none">{notDueReason(h, day)}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         {!S.goals.length && !others.length && <div className="empty">No goals or habits yet</div>}

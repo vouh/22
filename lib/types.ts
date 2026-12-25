@@ -87,6 +87,18 @@ export type State = {
   notifyEmails: string[];
 };
 
-export type User = { id: string; email: string };
+export type User = {
+  id: string;
+  email: string;
+  /** Name given when the account was added. */
+  name: string;
+  /** Can add, suspend and delete accounts. */
+  owner: boolean;
+  /** Still on a temporary password. */
+  mustChange: boolean;
+};
+
+/** An account the owner added, as listed in Settings. */
+export type Account = { id: string; email: string; name: string; status: "new" | "active" | "suspended" };
 
 export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings";

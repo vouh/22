@@ -32,7 +32,12 @@ export function Root() {
         expiry = expireIn(Math.max(0, left));
       }
       // Keep the same object while the account is unchanged, so token refreshes don't reload data.
-      setUser((prev) => (u ? (prev?.id === u.id ? prev : { id: u.id, email: u.email ?? "" }) : null));
+      setUser((prev) => {
+        if (!u) return null;
+        const mustChange = u.app_metadata.must_change_password === true;
+        if (prev?.id === u.id && prev.mustChange === mustChange) return prev;
+        return { id: u.id, email: u.email ?? "", name: String(u.user_metadata.name ?? ""), owner: u.app_metadata.role === "owner", mustChange };
+      });
       if (event === "PASSWORD_RECOVERY") setAuth("recovery");
       else if (u && event === "SIGNED_IN") setAuth((m) => (m === "recovery" ? m : null));
       setReady(true);
@@ -40,10 +45,18 @@ export function Root() {
     return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };
   }, []);
 
+  // A temporary password has to be replaced before anything else opens.
+  const mode = user?.mustChange ? "first" : auth;
+
   return (
     <ToastProvider>
-      {!ready ? <Splash /> : user && auth !== "recovery" ? <YearApp key={user.id} user={user} openReset={openReset} /> : <Landing onAuth={setAuth} />}
-      {ready && auth && <AuthDialog mode={auth} userEmail={user?.email} onMode={setAuth} onClose={() => setAuth(null)} />}
+      {!ready ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : <Landing onAuth={setAuth} />}
+      {ready && mode && (
+        <AuthDialog
+          key={mode === "first" ? "first" : "auth"} mode={mode} userEmail={user?.email} onMode={setAuth} onDone={() => setAuth(null)}
+          onClose={() => { if (mode === "first") void supabase?.auth.signOut({ scope: "local" }); else setAuth(null); }}
+        />
+      )}
     </ToastProvider>
   );
 }
