@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Design } from "./design";
+import { HERO_BUCKET, heroPath } from "./pictures";
 import type { Account, State, User } from "./types";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,20 +98,41 @@ export const updatePassword = async (password: string) => {
 export const myAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "GET")).access;
 export const newAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "POST")).access;
 
-// The person's own hero image; the database only lets them reach their own row.
-const HEROES = "year22_heroes";
+// The person's own hero image, in a private bucket where they can only reach their own file.
+const OLD_HEROES = "year22_heroes"; // where pictures were kept before the bucket
+const pictures = () => client().storage.from(HERO_BUCKET);
+
+const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result as string);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
 export async function loadHero(u: User): Promise<string> {
-  const { data, error } = await client().from(HEROES).select("image").eq("user_id", u.id).maybeSingle();
+  const { data: old, error: oldError } = await client().from(OLD_HEROES).select("image").eq("user_id", u.id).maybeSingle();
+  if (oldError) throw oldError;
+  if (old?.image) {
+    await saveHero(u, old.image).catch((err) => console.warn("[22] moving the picture failed:", err));
+    return old.image;
+  }
+  const { data, error } = await pictures().download(heroPath(u.id));
   if (error) throw error;
-  return data?.image ?? "";
+  return toDataUrl(data);
 }
 export async function saveHero(u: User, image: string) {
-  const { error } = await client().from(HEROES).upsert({ user_id: u.id, image, updated_at: new Date().toISOString() });
+  const file = await (await fetch(image)).blob();
+  // Each device keeps its own copy, so the file itself isn't cached and a new picture shows at once.
+  const { error } = await pictures().upload(heroPath(u.id), file, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
   if (error) throw error;
+  const { error: oldError } = await client().from(OLD_HEROES).delete().eq("user_id", u.id);
+  if (oldError) throw oldError;
 }
 export async function removeHero(u: User) {
-  const { error } = await client().from(HEROES).delete().eq("user_id", u.id);
+  const { error } = await pictures().remove([heroPath(u.id)]);
   if (error) throw error;
+  const { error: oldError } = await client().from(OLD_HEROES).delete().eq("user_id", u.id);
+  if (oldError) throw oldError;
 }
 
 // Owner only; the server refuses everyone else.

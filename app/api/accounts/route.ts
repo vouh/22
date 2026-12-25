@@ -1,3 +1,4 @@
+import { HERO_BUCKET, heroPath } from "@/lib/pictures";
 import type { User } from "@supabase/supabase-js";
 import { adminClient, createInvited, getOwner, isSuspended, type Admin } from "@/lib/accounts-server";
 import type { Account } from "@/lib/types";
@@ -68,10 +69,12 @@ export const PATCH = ownerOnly(async (admin, owner, body) => {
   return Response.json(toAccount(data.user));
 });
 
-/** Deletes the sign-in; the database removes that user's data with it. */
+/** Deletes the picture, then the sign-in; the database removes the rest of that user's data with it. */
 export const DELETE = ownerOnly(async (admin, owner, body) => {
   const user = await findAdded(admin, owner, body.id);
   if (!user) return fail("account_not_found", 404);
+  const { error: pictureError } = await admin.storage.from(HERO_BUCKET).remove([heroPath(user.id)]);
+  if (pictureError) throw pictureError;
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) throw error;
   return Response.json({ ok: true });

@@ -1,6 +1,7 @@
 import { openAccess } from "@/lib/access-server";
 import { adminClient } from "@/lib/accounts-server";
 import { cleanDesign } from "@/lib/design";
+import { HERO_BUCKET, heroPath } from "@/lib/pictures";
 
 // Opens someone's look with their access code: colours, fonts, hero image and front-page wording, nothing else.
 export async function POST(request: Request) {
@@ -19,6 +20,11 @@ export async function POST(request: Request) {
       const { data: hero, error: heroError } = await admin.from("year22_heroes").select("image").eq("user_id", found.user.id).maybeSingle();
       if (heroError) throw heroError;
       image = hero?.image ?? "";
+      if (!image) { // the old table is empty once a picture has moved to the bucket
+        const { data: file, error: fileError } = await admin.storage.from(HERO_BUCKET).download(heroPath(found.user.id));
+        if (file) image = `data:image/jpeg;base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+        else console.warn("[22] hero image failed", fileError); // the code still opens the rest of the look
+      }
     }
     return Response.json({ design, image, owner: found.user.app_metadata.role === "owner" });
   } catch (err) {
