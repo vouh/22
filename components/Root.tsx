@@ -6,6 +6,7 @@ import type { User } from "@/lib/types";
 import { AccessGate } from "./AccessGate";
 import { AuthDialog } from "./AuthDialog";
 import { Landing, type AuthMode } from "./Landing";
+import { PublicLanding } from "./PublicLanding";
 import { useLook } from "./Theme";
 import { ToastProvider } from "./Toast";
 import { Splash, YearApp } from "./YearApp";
@@ -16,7 +17,7 @@ export function Root() {
   const [auth, setAuth] = useState<AuthMode | null>(null);
 
   const { loaded, code, forget } = useLook();
-  const [firstTime, setFirstTime] = useState(false); // signing in with an email, before having a code
+  const [gate, setGate] = useState(false); // asking for an access code
   const fresh = useRef(true); // a new visit, or someone was signed in
 
   const openReset = useCallback(() => setAuth("reset"), []);
@@ -42,7 +43,7 @@ export function Root() {
         if (!u) return null;
         const mustChange = u.app_metadata.must_change_password === true;
         if (prev?.id === u.id && prev.mustChange === mustChange) return prev;
-        return { id: u.id, email: u.email ?? "", name: String(u.user_metadata.name ?? ""), owner: u.app_metadata.role === "owner", mustChange };
+        return { id: u.id, email: u.email ?? "", name: String(u.user_metadata.name ?? ""), owner: u.app_metadata.role === "owner", trusted: u.app_metadata.role === "owner" || !!u.app_metadata.added_by, mustChange };
       });
       if (event === "PASSWORD_RECOVERY") setAuth("recovery");
       else if (u && event === "SIGNED_IN") setAuth((m) => (m === "recovery" ? m : null));
@@ -52,14 +53,14 @@ export function Root() {
   }, []);
 
   // Signed out, the site never assumes whose device this is: every visit, and every
-  // sign-out, starts at the access code page in the original look. Runs before painting.
+  // sign-out, starts at the public page. Runs before painting.
   useLayoutEffect(() => {
     if (!ready || !loaded) return;
     if (user) { fresh.current = true; return; }
     if (!fresh.current) return;
     fresh.current = false;
     forget();
-    setFirstTime(false);
+    setGate(false);
   }, [ready, loaded, user, forget]);
 
   // A temporary password has to be replaced before anything else opens.
@@ -67,8 +68,9 @@ export function Root() {
 
   return (
     <ToastProvider>
-      {!ready || !loaded ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : code || mode || firstTime ? <Landing onAuth={setAuth} onBack={() => { forget(); setFirstTime(false); }} />
-        : <AccessGate onFirstTime={() => { setFirstTime(true); setAuth("signin"); }} />}
+      {!ready || !loaded ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : code ? <Landing onAuth={setAuth} onBack={() => { forget(); setGate(false); }} />
+        : gate ? <AccessGate onBack={() => setGate(false)} onEmail={() => { setGate(false); setAuth("signin"); }} />
+        : <PublicLanding onCreate={() => setAuth("signup")} onSite={() => setGate(true)} onDashboard={() => setAuth("signin")} />}
       {ready && mode && (
         <AuthDialog
           key={mode === "first" ? "first" : "auth"} mode={mode} access={code} userEmail={user?.email} onMode={setAuth} onDone={() => setAuth(null)}

@@ -11,7 +11,7 @@ export async function sendEmail(mail: { to: string[]; subject: string; html: str
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || "22 <onboarding@resend.dev>", ...mail }),
+    body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || "Mustar Plan <onboarding@resend.dev>", ...mail }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
 }

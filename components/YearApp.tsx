@@ -6,8 +6,9 @@ import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoDa
 import { notify } from "@/lib/notify";
 import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
-import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
+import { pickedDesign, SITE_NAME } from "@/lib/plans";
+import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";
 import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PaletteIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
@@ -157,7 +158,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     if (Notification.permission === "denied") { if (loud) toast("Notifications are blocked in your browser settings."); return false; }
     const p = await Notification.requestPermission();
     setTick((t) => t + 1);
-    if (p === "granted") toast("Notifications on. 22 will keep you on track.");
+    if (p === "granted") toast("Notifications on. We will keep you on track.");
     return p === "granted";
   }, [toast]);
 
@@ -201,6 +202,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
         else {
           data = normalize(structuredClone(DEFAULT));
           data.profile.name = user.name;
+          if (!user.owner) data.design = pickedDesign(); // the colour they chose on the public page
           await saveState(user, data);
         }
       } catch (err) {
@@ -329,7 +331,10 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     return () => { alive = false; };
   }, [user, setLook, toast]);
 
-  useEffect(() => { document.title = `${viewOf(view, user.owner).title} · 22`; }, [view, user.owner]);
+  useEffect(() => {
+    document.title = `${viewOf(view, user.owner).title} · ${user.owner ? "22" : SITE_NAME}`;
+    return () => { document.title = SITE_NAME; };
+  }, [view, user.owner]);
 
   if (loadError) return (
     <main className="min-h-screen grid place-items-center p-5">
@@ -359,7 +364,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     <YearContext.Provider value={ctx}>
       <aside className={`dash-side ${collapsed ? "collapsed" : ""}`}>
         <div className="dash-brand">
-          <Image src={logo} alt="Year 22" className={`brand-logo h-auto ${collapsed ? "w-12" : "w-24"}`} priority />
+          <Brand owner={user.owner} className={collapsed ? "w-12" : "w-24"} mark={collapsed ? "text-2xl" : "text-xl"} iconOnly={collapsed} />
         </div>
         <nav className="dash-nav">
           {SIDE.map((id) => {
@@ -387,7 +392,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
             <button onClick={toggleSidebar} className="dash-menu hidden lg:grid" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>
               <MenuIcon className={`w-6 h-6 transition-transform ${collapsed ? "rotate-180" : ""}`} />
             </button>
-            <Image src={logo} alt="" className="brand-logo lg:hidden w-11 h-auto" priority />
+            <span className="lg:hidden flex-none"><Brand owner={user.owner} className="w-11" mark="text-xl" iconOnly /></span>
             <div className="min-w-0 flex items-baseline gap-3">
               <h1 className="font-serif text-lg sm:text-xl lg:text-[1.75rem] leading-tight truncate">{viewOf(view, user.owner).title}</h1>
               <p className="hidden 2xl:block text-sm text-muted/70 truncate">{greet}</p>
@@ -491,9 +496,10 @@ function describeError(err: unknown) {
 }
 
 export function Splash() {
+  const { loaded, owner } = useLook();
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-night">
-      <Image src={logoLg} alt="22" priority className="brand-logo splash-logo w-64 sm:w-80 h-auto" />
+      {loaded && (owner ? <Image src={logoLg} alt="22" priority className="brand-logo splash-logo w-64 sm:w-80 h-auto" /> : <span className="splash-logo"><Brand mark="text-4xl sm:text-5xl" /></span>)}
     </div>
   );
 }

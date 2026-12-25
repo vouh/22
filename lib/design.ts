@@ -11,11 +11,30 @@ export type Design = {
   body: string;
   /** Changes whenever a new hero image is saved; empty means the original image. */
   hero: string;
+  /** Front-page wording. Empty means the original lines. */
+  title: string;
+  line: string;
+  sub: string;
 };
+
+/** Each title line stays on one line on a phone. The subtext can wrap to about three lines. */
+export const TITLE_MAX = 18;
+export const SUB_MAX = 110;
 
 export type Theme = "dark" | "light";
 
-export const NO_DESIGN: Design = { accent: "", background: "", text: "", heading: "", body: "", hero: "" };
+export const NO_DESIGN: Design = { accent: "", background: "", text: "", heading: "", body: "", hero: "", title: "", line: "", sub: "" };
+
+/** The front-page lines, using the original wording wherever a line was left empty. */
+export function mottoOf(d: Design, owner: boolean) {
+  return {
+    title: d.title.trim() || (owner ? "Play the man." : "Make the plan."),
+    line: d.line.trim() || (owner ? "Not the odds." : "Be the star."),
+    sub: d.sub.trim() || `Goals, daily habits, and a live tracker to your ${owner ? "first million" : "financial target"}. One year. No excuses.`,
+  };
+}
+
+const words = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 /** `css` names the variable set by next/font in app/layout.tsx. */
 export const FONTS: { id: string; name: string; css: string }[] = [
@@ -31,17 +50,28 @@ export const FONTS: { id: string; name: string; css: string }[] = [
   { id: "dancing", name: "Dancing Script", css: "var(--font-dancing), cursive" },
 ];
 
-export const PALETTES: { name: string; accent: string; background: string; text: string }[] = [
-  { name: "Sunset", accent: "", background: "", text: "" },
-  { name: "Ocean", accent: "#38bdf8", background: "#06131f", text: "#e8f4ff" },
-  { name: "Rose", accent: "#f472b6", background: "#1a0a13", text: "#ffeff7" },
-  { name: "Forest", accent: "#4ade80", background: "#07140c", text: "#ecfbf1" },
-  { name: "Lavender", accent: "#a78bfa", background: "#110b1f", text: "#f3eeff" },
-  { name: "Ruby", accent: "#f87171", background: "#170808", text: "#fff0ee" },
-  { name: "Blush", accent: "#db2777", background: "#fff5f8", text: "#3b1526" },
-  { name: "Sky", accent: "#0369a1", background: "#f3f8fc", text: "#13283a" },
-  { name: "Mint", accent: "#0f766e", background: "#f2faf7", text: "#12302b" },
+export type Colors = { accent: string; background: string; text: string };
+type Palette = Colors & { name: string; /** Both looks; the person's light/dark switch chooses. */ dark: Colors; light: Colors };
+
+const colors = (accent: string, background: string, text: string): Colors => ({ accent, background, text });
+/** `main` is the version saved with a design; either version is recognised when it is read. */
+const palette = (name: string, main: Theme, dark: Colors, light: Colors): Palette => ({ name, dark, light, ...(main === "dark" ? dark : light) });
+
+export const PALETTES: Palette[] = [
+  { name: "Sunset", ...colors("", "", ""), dark: colors("#ff9a1f", "#0b0603", "#fff5e8"), light: colors("#ff9a1f", "#f6f3ed", "#292019") },
+  palette("Ocean", "dark", colors("#38bdf8", "#06131f", "#e8f4ff"), colors("#0284c7", "#eef8fe", "#0c2a3d")),
+  palette("Rose", "dark", colors("#f472b6", "#1a0a13", "#ffeff7"), colors("#ec4899", "#fff1f8", "#3d1229")),
+  palette("Forest", "dark", colors("#4ade80", "#07140c", "#ecfbf1"), colors("#15803d", "#f0faf3", "#10301c")),
+  palette("Lavender", "dark", colors("#a78bfa", "#110b1f", "#f3eeff"), colors("#7c3aed", "#f6f2ff", "#24163f")),
+  palette("Ruby", "dark", colors("#f87171", "#170808", "#fff0ee"), colors("#dc2626", "#fff4f2", "#3b1210")),
+  palette("Blush", "light", colors("#fb5c9c", "#240c18", "#ffeaf2"), colors("#db2777", "#fff5f8", "#3b1526")),
+  palette("Sky", "light", colors("#60a5fa", "#0a1526", "#eaf2ff"), colors("#0369a1", "#f3f8fc", "#13283a")),
+  palette("Mint", "light", colors("#2dd4bf", "#061716", "#e6fbf7"), colors("#0f766e", "#f2faf7", "#12302b")),
 ];
+
+const same = (a: Colors, b: Colors) => a.accent === b.accent && a.background === b.background && a.text === b.text;
+/** The ready-made palette a design uses, or undefined for someone's own colours. */
+export const paletteFor = (d: Colors) => PALETTES.find((p) => same(p, d) || same(p.dark, d) || same(p.light, d));
 
 /** The original colours, used wherever someone hasn't picked their own. */
 export const BASE: Record<Theme, { accent: string; background: string; text: string }> = {
@@ -56,6 +86,7 @@ export function cleanDesign(raw: unknown): Design {
   return {
     accent: hex(d.accent), background: hex(d.background), text: hex(d.text), heading: font(d.heading), body: font(d.body),
     hero: typeof d.hero === "string" && /^[a-z0-9]{1,20}$/.test(d.hero) ? d.hero : "",
+    title: words(d.title, TITLE_MAX), line: words(d.line, TITLE_MAX), sub: words(d.sub, SUB_MAX),
   };
 }
 
@@ -74,10 +105,13 @@ export const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** Own background colours decide dark or light; otherwise the person's switch does. */
-export const themeOf = (d: Design, chosen: Theme): Theme => (d.background ? (luminance(d.background) > 0.25 ? "light" : "dark") : chosen);
+/** Ready-made palettes come in dark and light. Only someone's own background fixes which one it is. */
+export const canSwitch = (d: Design) => !d.background || !!paletteFor(d);
+export const themeOf = (d: Design, chosen: Theme): Theme => (!canSwitch(d) ? (luminance(d.background) > 0.25 ? "light" : "dark") : chosen);
 
 export function colorsOf(d: Design, chosen: Theme) {
+  const ready = paletteFor(d);
+  if (ready) return ready[chosen];
   const base = BASE[themeOf(d, chosen)];
   return { accent: d.accent || base.accent, background: d.background || base.background, text: d.text || base.text };
 }
@@ -86,7 +120,7 @@ const panelOf = (background: string, text: string) => mix(background, text, 0.06
 
 /** Whether normal text can be read on the page and on cards, in every theme this design can show. */
 export const readable = (d: Design) =>
-  (d.background ? [themeOf(d, "dark")] : (["dark", "light"] as const)).every((t) => {
+  (!canSwitch(d) ? [themeOf(d, "dark")] : (["dark", "light"] as const)).every((t) => {
     const { background, text } = colorsOf(d, t);
     return contrast(text, panelOf(background, text)) >= 4.5 && contrast(text, background) >= 4.5;
   });

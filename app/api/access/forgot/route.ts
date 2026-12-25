@@ -1,9 +1,10 @@
 import { accessCode, ipOf, limitKey } from "@/lib/access-server";
-import { adminClient, isSuspended } from "@/lib/accounts-server";
+import { adminClient, findByEmail, isSuspended } from "@/lib/accounts-server";
 import { accessEmail } from "@/lib/email-templates";
 import { sendEmail } from "@/lib/resend";
 
-// Emails someone their access code. The answer is the same whether or not the account exists.
+// Emails someone their access code, or says that no account uses that email.
+// Limited per connection and per email, so it can't be used to test long lists of addresses.
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -16,10 +17,10 @@ export async function POST(request: Request) {
       if (error) throw error;
       if (!allowed) return Response.json({ code: "access_wait" }, { status: 429 });
     }
-    const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
-    if (error) throw error;
-    const user = data.users.find((u) => u.email?.toLowerCase() === email);
-    if (user && !isSuspended(user)) await sendEmail({ to: [email], ...accessEmail(await accessCode(admin, user.id)) });
+    const user = await findByEmail(admin, email);
+    if (!user) return Response.json({ code: "no_account" }, { status: 404 });
+    if (isSuspended(user)) return Response.json({ code: "user_banned" }, { status: 403 });
+    await sendEmail({ to: [email], ...accessEmail(await accessCode(admin, user.id)) });
     return Response.json({ ok: true });
   } catch (err) {
     console.error("[22] forgot access code failed", err);

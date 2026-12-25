@@ -41,6 +41,9 @@ export async function sendCode(who: { access: string } | { email: string }, pass
   return res.json();
 }
 
+/** Creates the person's own account; signing in with an emailed code comes next. */
+export const signUp = (a: { name: string; email: string; password: string }) => post<{ ok: true }>("/api/auth/signup", a);
+
 /** Step 3: the code starts the real session. */
 export const verifyCode = async (email: string, token: string) => {
   const { error } = await client().auth.verifyOtp({ email, token, type: "email" });
@@ -122,6 +125,7 @@ export function authMessage(err: unknown) {
   return (
     ({
       invalid_credentials: "Those sign-in details aren't right. Check them and try again.",
+      no_account: "No account uses that email. Check it for typos, or create an account.",
       access_unknown: "That code isn't right. Check it and try again.",
       access_wait: "Too many tries. Wait 15 minutes and try again.",
       access_failed: "Couldn't check the code. Try again in a moment.",
@@ -133,13 +137,13 @@ export function authMessage(err: unknown) {
       email_address_invalid: "That email address doesn't look right.",
       over_request_rate_limit: "Too many attempts. Wait a minute and try again.",
       over_email_send_rate_limit: "Too many emails sent. Wait a minute and try again.",
-      signup_disabled: "New sign-ups are turned off for 22.",
+      signup_disabled: "New sign-ups are turned off right now.",
       same_password: "Pick a password that's different from your old one.",
       user_banned: "This account is suspended.",
       session_expired: "You've been signed out. Sign in again.",
       password_failed: "Couldn't finish changing your password. Try again with a different one.",
       not_owner: "Only the owner can manage accounts.",
-      account_exists: "That email already has an account.",
+      account_exists: "That email already has an account. Sign in instead.",
       account_not_found: "That account is no longer here.",
       accounts_not_ready: "Accounts aren't set up in the database yet. Run supabase/schema.sql in Supabase first.",
       accounts_failed: "That didn't work. Try again in a moment.",

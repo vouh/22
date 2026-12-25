@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { cleanDesign, colorsOf, designVars, NO_DESIGN, themeOf, type Design, type Theme } from "@/lib/design";
+import { canSwitch, cleanDesign, colorsOf, designVars, NO_DESIGN, themeOf, type Design, type Theme } from "@/lib/design";
+import { pickedDesign } from "@/lib/plans";
 import { MoonIcon, SunIcon } from "./icons";
 
 /** Whose look is showing. Kept on the device while they are signed in, so the app opens in it straight away. */
@@ -21,6 +22,7 @@ type LookCtx = {
   /** The person's own image, or "" for the original. */
   heroSrc: string;
   setLook: (next: Partial<Look>) => void;
+  /** Back to the public look, in the colour picked on this device. */
   forget: () => void;
   /** Shows a design without saving it; null goes back to the saved one. */
   preview: (d: Design | null) => void;
@@ -86,7 +88,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return now;
   }), []);
 
-  const forget = useCallback(() => setLook(EMPTY), [setLook]);
+  const forget = useCallback(() => setLook({ ...EMPTY, design: pickedDesign() }), [setLook]);
 
   const toggle = useCallback(() => setChosen((t) => {
     const next = t === "dark" ? "light" : "dark";
@@ -95,10 +97,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }), []);
 
   const value = useMemo<LookCtx>(() => ({
-    theme, toggle, canToggle: !design.background, loaded, code: look.code, owner: look.owner, design: look.design, heroVersion: look.hero.v,
+    theme, toggle, canToggle: canSwitch(design), loaded, code: look.code, owner: look.owner, design: look.design, heroVersion: look.hero.v,
     heroSrc: look.design.hero && look.design.hero === look.hero.v ? look.hero.src : "",
     setLook, forget, preview: setDraft,
-  }), [theme, toggle, design.background, loaded, look, setLook, forget]);
+  }), [theme, toggle, design, loaded, look, setLook, forget]);
 
   return <LookContext.Provider value={value}>{children}</LookContext.Provider>;
 }

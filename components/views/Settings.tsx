@@ -32,7 +32,7 @@ export function Settings() {
       <section className="card space-y-4">
         <div>
           <h3 className="eyebrow">Customize</h3>
-          <p className="text-sm text-muted/60 mt-1">Your own colours, fonts and hero image.</p>
+          <p className="text-sm text-muted/60 mt-1">Your own colours, fonts, front-page wording and hero image.</p>
         </div>
         <button type="button" onClick={() => nav("design")} className="btn btn-sm">Customize my app</button>
       </section>
@@ -89,7 +89,9 @@ export function Settings() {
         ) : (
           <p className="text-sm text-muted/60">No addresses — your schedule won&apos;t be emailed</p>
         )}
-        <form
+        {!user.trusted ? !S.notifyEmails.includes(user.email.toLowerCase()) && (
+          <button type="button" className="btn btn-sm" onClick={() => update((d) => { d.notifyEmails = [user.email.toLowerCase()]; })}>Email my schedule to me</button>
+        ) : <form
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
@@ -105,7 +107,7 @@ export function Settings() {
         >
           <input name="email" type="email" className="input text-sm" placeholder="name@example.com" aria-label="Schedule email address" required />
           <button className="btn btn-sm">Add</button>
-        </form>
+        </form>}
       </section>
 
       <section className="card space-y-4">

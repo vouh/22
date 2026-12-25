@@ -97,6 +97,8 @@ export type User = {
   name: string;
   /** Can add, suspend and delete accounts. */
   owner: boolean;
+  /** Can send reminders to other addresses, not only their own. */
+  trusted: boolean;
   /** Still on a temporary password. */
   mustChange: boolean;
 };

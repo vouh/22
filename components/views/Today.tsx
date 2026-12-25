@@ -65,7 +65,7 @@ export function Today() {
     <>
       {heroSrc && <Image src={heroSrc} alt="" width={1200} height={500} unoptimized className="today-hero" />}
       <section className="card-dark max-sm:p-5 lg:p-10">
-        <div className="flex items-center justify-between gap-3"><p className="eyebrow">Year 22</p><AccessBadge /></div>
+        <div className="flex items-center justify-between gap-3"><p className="eyebrow">{user.owner ? "Year 22" : "This year"}</p><AccessBadge /></div>
         <p className="font-serif text-3xl lg:text-5xl mt-2 lg:mt-4">Day {y.day} <span className="text-muted/50 text-xl lg:text-3xl">of {y.total}</span></p>
         <div className="flex items-center gap-4 mt-4 lg:mt-8">
           <div className="bar flex-1"><i style={{ width: `${y.pct}%` }} /></div>

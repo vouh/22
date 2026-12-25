@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { adminClient, getOwner, isSuspended, type Admin } from "@/lib/accounts-server";
+import { adminClient, createInvited, getOwner, isSuspended, type Admin } from "@/lib/accounts-server";
 import type { Account } from "@/lib/types";
 
 // Accounts the owner added. Only sign-in details are handled here: this route
@@ -50,24 +50,13 @@ export const POST = ownerOnly(async (admin, owner, body) => {
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return fail("validation_failed", 400);
   if (password.length < 6) return fail("weak_password", 400);
 
-  // The database refuses new users unless their email was just invited (supabase/schema.sql).
-  const invites = admin.from("year22_invites");
-  const { error: inviteError } = await invites.upsert({ email, created_at: new Date().toISOString() });
-  if (inviteError) { console.error("[22] invite failed", inviteError); return fail("accounts_not_ready", 500); }
-  try {
-    const { data, error } = await admin.auth.admin.createUser({
-      email, password, email_confirm: true,
-      user_metadata: { name },
-      app_metadata: { must_change_password: true, added_by: owner.id },
-    });
-    if (error) {
-      console.error("[22] account not created", error);
-      return fail(error.code === "email_exists" ? "account_exists" : error.code ?? "accounts_failed", error.status ?? 500);
-    }
-    return Response.json(toAccount(data.user), { status: 201 }); // their access code is made at their first sign-in
-  } finally {
-    await admin.from("year22_invites").delete().eq("email", email);
-  }
+  const made = await createInvited(admin, {
+    email, password, email_confirm: true,
+    user_metadata: { name },
+    app_metadata: { must_change_password: true, added_by: owner.id },
+  });
+  if ("code" in made) return fail(made.code, made.status);
+  return Response.json(toAccount(made.user), { status: 201 }); // their access code is made at their first sign-in
 });
 
 export const PATCH = ownerOnly(async (admin, owner, body) => {

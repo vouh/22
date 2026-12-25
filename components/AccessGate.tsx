@@ -1,15 +1,14 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { authMessage, openAccess, sendAccessCode } from "@/lib/supabase";
-import logo from "@/public/brand/logo.png";
+import { Brand } from "./Brand";
 import { useLook } from "./Theme";
 
 const LEN = 4;
 
-/** The opening page on a device that doesn't know whose app this is yet. */
-export function AccessGate({ onFirstTime }: { onFirstTime: () => void }) {
+/** Opens someone's own front page with their access code. */
+export function AccessGate({ onBack, onEmail }: { onBack: () => void; onEmail: () => void }) {
   const { setLook } = useLook();
   const [forgot, setForgot] = useState(false);
   const [sentTo, setSentTo] = useState("");
@@ -40,9 +39,9 @@ export function AccessGate({ onFirstTime }: { onFirstTime: () => void }) {
   }
 
   return (
-    <main className="min-h-dvh grid place-items-center p-4">
+    <main className="gate min-h-dvh grid place-items-center p-4">
       <div className="w-full max-w-[22rem] text-center">
-        <Image src={logo} alt="22" className="brand-logo w-28 h-auto mx-auto" priority />
+        <Brand mark="text-3xl" />
         {forgot ? (
           <form
             className="mt-6 space-y-3" noValidate
@@ -58,7 +57,7 @@ export function AccessGate({ onFirstTime }: { onFirstTime: () => void }) {
         ) : (
           <div className="mt-6">
             <h1 className="font-serif text-2xl">Enter your access code</h1>
-            {sentTo && <p className="text-sm text-muted/70 mt-2" role="status">If {sentTo} has an account, we&apos;ve sent the code.</p>}
+            {sentTo && <p className="text-sm text-muted/70 mt-2" role="status">We sent your access code to <span className="font-semibold text-cream break-all">{sentTo}</span></p>}
             <label className="otp-row mt-6 max-w-[17rem] mx-auto" style={{ "--otp-len": LEN } as React.CSSProperties}>
               <input
                 ref={input} className="otp-input" autoComplete="off" inputMode="numeric" pattern="\d*" aria-label="4-number access code"
@@ -72,7 +71,8 @@ export function AccessGate({ onFirstTime }: { onFirstTime: () => void }) {
             {busy && <p className="text-sm text-muted/70 mt-4" role="status">Opening…</p>}
             <button type="button" className="quiet-link mt-6" onClick={() => { setForgot(true); setError(""); setSentTo(""); }}>Forgot code?</button>
             <div className="mt-8 pt-6 border-t border-[var(--line)]">
-              <button type="button" className="btn-ghost w-full" onClick={onFirstTime}>First time here? Sign in with email</button>
+              <button type="button" className="btn-ghost w-full" onClick={onEmail}>First time here? Sign in with email</button>
+              <button type="button" className="quiet-link mt-5" onClick={onBack}>← Back</button>
             </div>
           </div>
         )}

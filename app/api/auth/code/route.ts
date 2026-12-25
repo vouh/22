@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { openAccess } from "@/lib/access-server";
+import { ipOf, limitKey, openAccess } from "@/lib/access-server";
 import { adminClient } from "@/lib/accounts-server";
 import { codeEmail } from "@/lib/email-templates";
 import { env, sendEmail } from "@/lib/resend";
@@ -21,12 +21,24 @@ export async function POST(request: Request) {
       email = found.user.email ?? "";
     }
 
+    const allow = async (key: string) => {
+      const { data: allowed, error } = await admin.rpc("year22_allow", { p_key: key });
+      if (error) throw error;
+      return allowed as boolean;
+    };
+    const tooMany = () => Response.json({ code: "access_wait" }, { status: 429 });
+    // Counted per connection and account, so guessing can't lock the real person out.
+    if (!(await allow(limitKey("signin", `${ipOf(request)} ${email}`)))) return tooMany();
+
     const url = env("NEXT_PUBLIC_SUPABASE_URL");
     const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 
     const check = createClient(url, env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), opts);
     const { error: pwError } = await check.auth.signInWithPassword({ email, password });
-    if (pwError) return Response.json({ code: pwError.code ?? "invalid_credentials", message: pwError.message }, { status: pwError.status ?? 400 });
+    // A new account's password is right but its email isn't confirmed yet: the code below confirms it.
+    const unconfirmed = pwError?.code === "email_not_confirmed";
+    if (unconfirmed && !(await allow(limitKey("unconfirmed", email)))) return tooMany();
+    if (pwError && !unconfirmed) return Response.json({ code: pwError.code ?? "invalid_credentials", message: pwError.message }, { status: pwError.status ?? 400 });
     await check.auth.signOut({ scope: "local" }).catch(() => {});
 
     const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });

@@ -85,9 +85,9 @@ export function InstallPrompt() {
   return (
     <aside className="install-prompt" role="dialog" aria-labelledby="install-title" aria-describedby="install-description">
       <button type="button" className="install-close" onClick={snooze} aria-label="Remind me in six hours">×</button>
-      <div className="install-mark" aria-hidden="true">22</div>
+      <div className="install-mark" aria-hidden="true">★</div>
       <div className="install-copy">
-        <h2 id="install-title">Install 22</h2>
+        <h2 id="install-title">Install Mustar Plan</h2>
         <p id="install-description">Keep your goals and daily plan one tap away.</p>
         {help && <p className="install-help">Tap your browser’s Share or menu button, then choose <b>Add to Home Screen</b> or <b>Install app</b>.</p>}
         <button type="button" className="btn btn-sm mt-3" onClick={() => void install()}>{ios ? "How to install" : "Install app"}</button>

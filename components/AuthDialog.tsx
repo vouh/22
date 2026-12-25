@@ -1,17 +1,18 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { authMessage, configured, sendCode, sendResetCode, updatePassword, verifyCode, verifyResetCode } from "@/lib/supabase";
-import logo from "@/public/brand/logo.png";
+import { authMessage, configured, sendCode, sendResetCode, signUp, updatePassword, verifyCode, verifyResetCode } from "@/lib/supabase";
+import { Brand } from "./Brand";
 import { CloseIcon } from "./icons";
 import type { AuthMode } from "./Landing";
+import { useLook } from "./Theme";
 import { useToast } from "./Toast";
 
 const DEFAULT_CODE_LEN = 6;
 const RESEND_WAIT = 30; // seconds before "Send a new code" unlocks
 
 const COPY: Record<AuthMode, { title: string; hint?: string; button: string; busy: string }> = {
+  signup: { title: "Create your account", hint: "We'll email you a code to finish.", button: "Create account", busy: "Creating…" },
   signin: { title: "Sign in", button: "Sign in", busy: "Signing in…" },
   forgot: { title: "Reset password", hint: "We'll email you a code to set a new one.", button: "Send code", busy: "Sending…" },
   reset: { title: "New password", button: "Save password", busy: "Saving…" },
@@ -21,6 +22,8 @@ const COPY: Record<AuthMode, { title: string; hint?: string; button: string; bus
 
 export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }: { mode: AuthMode; access: string; userEmail?: string; onMode: (m: AuthMode) => void; onDone: () => void; onClose: () => void }) {
   const toast = useToast();
+  const { owner } = useLook();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState(userEmail ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -34,15 +37,16 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   const [wait, setWait] = useState(mode === "reset" ? RESEND_WAIT : 0); // opened from Settings: a code was just sent
   const [codeFocus, setCodeFocus] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
-  const hasEmail = mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
+  const hasEmail = mode === "signup" || mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
   const hasPassword = mode !== "forgot";
   const needsConfirm = mode === "reset" || mode === "recovery" || mode === "first";
   const copy = COPY[mode];
 
   useEffect(() => {
-    (codeFor || mode === "reset" ? codeRef : hasEmail ? emailRef : pwRef).current?.focus();
+    (codeFor || mode === "reset" ? codeRef : mode === "signup" ? nameRef : hasEmail ? emailRef : pwRef).current?.focus();
   }, [hasEmail, mode, codeFor]);
 
   const switchMode = (m: AuthMode) => { setError(""); setCodeFor(""); setCode(""); pending.current = ""; onMode(m); };
@@ -93,9 +97,11 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
+    if (mode === "signup" && !name.trim()) return setError("Enter your name.");
     if (hasEmail && !clean) return setError("Enter your email.");
     if (mode === "reset" && code.length < 6) return setError("Enter the code from the email.");
     if (hasPassword && !password) return setError("Enter your password.");
+    if (mode === "signup" && password.length < 6) return setError("Use at least 6 characters for your password.");
     if (needsConfirm) {
       if (password.length < 6) return setError("Use at least 6 characters for your password.");
       if (password !== confirm) return setError("The two passwords don't match.");
@@ -103,7 +109,11 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
     setBusy(true);
     setError("");
     try {
-      if (mode === "signin") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
+      if (mode === "signup") {
+        await signUp({ name: name.trim(), email: clean, password });
+        onMode("signin"); // the account exists now, so if the code can't be sent they can just sign in
+      }
+      if (mode === "signin" || mode === "signup") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
       else if (mode === "forgot") { await sendResetCode(clean); switchMode("reset"); setPassword(""); setWait(RESEND_WAIT); }
       // Once the code is accepted Root switches to "recovery", so a rejected password can be retried without it.
       else if (mode === "reset") { await verifyResetCode(clean, code); await updatePassword(password); toast("Password updated. You're in."); onDone(); }
@@ -118,11 +128,11 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
 
   if (codeFor) return (
     <section
-      className="fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
+      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <form onSubmit={(e) => { e.preventDefault(); verify(code); }} className="card-dark otp-card relative w-full max-w-[22rem] shadow-2xl shadow-black/40 !px-6 !pt-7 !pb-5" noValidate>
-        <button type="button" onClick={onClose} className="absolute right-3 top-3 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
+        <button type="button" onClick={onClose} className="tap absolute right-3 top-3 max-sm:right-1 max-sm:top-1 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
           <CloseIcon className="w-4 h-4" />
         </button>
         <div className="flex flex-col items-center text-center">
@@ -170,20 +180,20 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
 
   return (
     <section
-      className="fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
+      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
       onClick={(e) => { if (e.target === e.currentTarget && mode !== "first") onClose(); }}
     >
       <form onSubmit={submit} className="relative w-full max-w-[20rem] bg-panel border border-white/10 rounded-2xl shadow-2xl shadow-black/40 px-6 pt-6 pb-5" noValidate>
-        {mode !== "first" && <button type="button" onClick={onClose} className="absolute right-3 top-3 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
+        {mode !== "first" && <button type="button" onClick={onClose} className="tap absolute right-3 top-3 max-sm:right-1 max-sm:top-1 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
           <CloseIcon className="w-4 h-4" />
         </button>}
         <div className="flex flex-col items-center text-center">
-          <Image src={logo} alt="22" className="brand-logo w-16 h-auto" priority />
+          <Brand owner={owner} className="w-16" mark="text-xl" />
           <h1 className="mt-3 text-lg font-bold tracking-tight">{copy.title}</h1>
           {copy.hint && <p className="text-xs text-muted/70 mt-1">{copy.hint}</p>}
           {mode === "reset" && (
             <p className="text-xs text-muted/70 mt-1">
-              {userEmail ? "We sent a code to " : "If this account exists, we sent a code to "}<span className="font-semibold text-cream break-all">{email.trim()}</span>
+              We sent a code to{" "}<span className="font-semibold text-cream break-all">{email.trim()}</span>
             </p>
           )}
         </div>
@@ -193,8 +203,11 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
         )}
 
         <div className="mt-5 space-y-2.5">
+          {mode === "signup" && (
+            <input ref={nameRef} className="input" autoComplete="given-name" maxLength={40} autoCapitalize="words" enterKeyHint="next" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
+          )}
           {hasEmail && (
-            <input ref={emailRef} className="input" type="email" autoComplete="email" aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input ref={emailRef} className="input" type="email" autoComplete="email" enterKeyHint={hasPassword ? "next" : "send"} aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
           {mode === "reset" && (
             <input
@@ -235,6 +248,12 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
             {wait > 0
               ? <span className="tabular-nums">Resend in {wait}s</span>
               : <button type="button" onClick={resendReset} disabled={busy} className="quiet-link !text-xs">Send a new code</button>}
+          </p>
+        )}
+        {(mode === "signup" || (mode === "signin" && !access)) && (
+          <p className="mt-4 text-center text-xs text-muted/70">
+            {mode === "signup" ? "Already have an account? " : "New here? "}
+            <button type="button" onClick={() => switchMode(mode === "signup" ? "signin" : "signup")} className="font-semibold text-flame hover:text-muted">{mode === "signup" ? "Sign in" : "Create an account"}</button>
           </p>
         )}
         {mode === "first" && (

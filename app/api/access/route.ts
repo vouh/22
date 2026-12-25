@@ -2,7 +2,7 @@ import { openAccess } from "@/lib/access-server";
 import { adminClient } from "@/lib/accounts-server";
 import { cleanDesign } from "@/lib/design";
 
-// Opens someone's look with their access code: colours, fonts, hero image and which wording to use, nothing else.
+// Opens someone's look with their access code: colours, fonts, hero image and front-page wording, nothing else.
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { code?: unknown; hero?: unknown } | null;
   try {

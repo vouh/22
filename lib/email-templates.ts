@@ -1,6 +1,7 @@
 // Server-only: branded HTML for emails sent through Resend.
 // Email clients ignore <style> and web fonts, so everything is inline and table-based.
 import { alertLabel } from "./model";
+import { SITE_NAME } from "./plans";
 import { escapeHtml } from "./resend";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app";
@@ -20,14 +21,14 @@ function layout({ preheader, eyebrow, body }: { preheader: string; eyebrow: stri
 <tr><td align="center" style="padding:32px 16px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
     <tr><td align="center" style="padding-bottom:20px">
-      <img src="${SITE}/brand/logo.png" width="56" alt="22" style="display:block;border:0;width:56px;height:auto">
+      <span style="font-family:${SANS};font-size:22px;font-weight:800;color:${C.cream}">Mu<span style="color:${C.flame}">st&#9733;r</span> Plan</span>
     </td></tr>
     <tr><td style="background:${C.panel};border:1px solid ${C.line};border-radius:20px;padding:32px 28px;background-image:radial-gradient(70% 90% at 100% 0%,rgba(255,154,31,.16),transparent 60%)">
       <p style="margin:0 0 6px;font-family:${SANS};font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:${C.flame}">${escapeHtml(eyebrow)}</p>
       ${body}
     </td></tr>
     <tr><td align="center" style="padding:20px 8px 0;font-family:${SANS};font-size:12px;line-height:1.6;color:#7d6c5c">
-      <a href="${SITE}" style="color:${C.gold};text-decoration:none">22</a> · one year, one day at a time
+      <a href="${SITE}" style="color:${C.gold};text-decoration:none">${SITE_NAME}</a> · one day at a time
     </td></tr>
   </table>
 </td></tr>
@@ -41,30 +42,30 @@ export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
   const ignore = `If you didn't ${reset ? "ask to reset your password" : "try to sign in"}, you can ignore this email`;
   const body = `
       <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your ${name}</h1>
-      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code in 22 to ${reset ? "choose a new password" : "finish signing in"}.</p>
+      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code in ${SITE_NAME} to ${reset ? "choose a new password" : "finish signing in"}.</p>
       <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
         <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(otp)}</span>
       </div>
       <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">It expires in ${CODE_TTL_MIN} minutes. ${ignore}; your account is safe.</p>`;
   return {
-    subject: `${otp} is your 22 ${name}`,
+    subject: `${otp} is your ${SITE_NAME} ${name}`,
     html: layout({ preheader: `Your code is ${otp}. It expires in ${CODE_TTL_MIN} minutes.`, eyebrow: reset ? "Password" : "Sign in", body }),
-    text: `Your 22 ${name}: ${otp}\n\nIt expires in ${CODE_TTL_MIN} minutes. ${ignore}.`,
+    text: `Your ${SITE_NAME} ${name}: ${otp}\n\nIt expires in ${CODE_TTL_MIN} minutes. ${ignore}.`,
   };
 }
 
 export function accessEmail(code: string) {
   const body = `
       <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your access code</h1>
-      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code when 22 opens, then sign in with your password.</p>
+      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Tap Go to your site and enter this code, then sign in with your password.</p>
       <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
         <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(code)}</span>
       </div>
       <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">You can change it any time in Settings. If you didn't ask for this, you can ignore this email.</p>`;
   return {
-    subject: "Your 22 access code",
-    html: layout({ preheader: "Enter it when 22 opens.", eyebrow: "Access code", body }),
-    text: `Your 22 access code: ${code}\n\nEnter it when 22 opens, then sign in with your password. If you didn't ask for this, you can ignore this email.`,
+    subject: `Your ${SITE_NAME} access code`,
+    html: layout({ preheader: "Tap Go to your site and enter it.", eyebrow: "Access code", body }),
+    text: `Your ${SITE_NAME} access code: ${code}\n\nTap Go to your site and enter it, then sign in with your password. If you didn't ask for this, you can ignore this email.`,
   };
 }
 
@@ -79,7 +80,7 @@ export function remindersEmail(items: { time: string; title: string; before: num
   const body = `
       <h1 style="margin:0 0 18px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">${title}</h1>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
-      <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${C.flame};background-image:linear-gradient(135deg,#FFD27A,#FF9A1F 55%,#F07A12);font-family:${SANS};font-size:14px;font-weight:800;color:#1a0c02;text-decoration:none">Open 22</a></div>`;
+      <div style="margin-top:24px"><a href="${SITE}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${C.flame};background-image:linear-gradient(135deg,#FFD27A,#FF9A1F 55%,#F07A12);font-family:${SANS};font-size:14px;font-weight:800;color:#1a0c02;text-decoration:none">Open ${SITE_NAME}</a></div>`;
   return {
     subject: one ? `${alertLabel(one.before)}: ${one.title}` : `${items.length} things on your schedule`,
     html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Schedule", body }),
