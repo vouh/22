@@ -16,7 +16,8 @@
     "db:pictures": "node scripts/migrate.mts 20261225230000_picture_bucket",
     "db:webp": "node scripts/migrate.mts 20261225233000_webp_pictures",
     "db:lock": "node scripts/migrate.mts 20261225234000_lock_writes",
-    "db:signup": "node scripts/migrate.mts 20261225234500_signup_checks"
+    "db:signup": "node scripts/migrate.mts 20261225234500_signup_checks",
+    "db:private": "node scripts/migrate.mts 20261225235500_server_only"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",

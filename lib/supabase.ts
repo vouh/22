@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Design } from "./design";
 import { REQUEST_HEADER, REQUEST_VALUE } from "./limits";
-import { HERO_BUCKET, heroPath } from "./pictures";
 import type { Account, State, User } from "./types";
 
 const siteHeaders = { "Content-Type": "application/json", [REQUEST_HEADER]: REQUEST_VALUE };
@@ -12,17 +11,15 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const configured = !!url && !!key;
 export const supabase = configured ? createClient(url!, key!) : null;
 
-const TABLE = "year22";
-
 function client() {
   if (!supabase) throw Object.assign(new Error("Supabase is not configured"), { code: "not_configured" });
   return supabase;
 }
 
-export async function loadState(u: User): Promise<State | null> {
-  const { data, error } = await client().from(TABLE).select("state").eq("user_id", u.id).maybeSingle();
-  if (error) throw error;
-  return (data?.state as State) ?? null;
+// Plans and pictures are only read and saved through this site's server; the browser never opens the database itself.
+export async function loadState(_user: User): Promise<State | null> {
+  void _user;
+  return (await api<{ state: State | null }>("/api/state", "GET")).state;
 }
 
 export async function saveState(_user: User, state: State) {
@@ -106,27 +103,10 @@ export const updatePassword = async (password: string) => {
 export const myAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "GET")).access;
 export const newAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "POST")).access;
 
-// The person's own hero image, in a private bucket where they can only reach their own file.
-const OLD_HEROES = "year22_heroes"; // where pictures were kept before the bucket
-const pictures = () => client().storage.from(HERO_BUCKET);
-
-const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result as string);
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(blob);
-});
-
-export async function loadHero(u: User): Promise<string> {
-  const { data: old, error: oldError } = await client().from(OLD_HEROES).select("image").eq("user_id", u.id).maybeSingle();
-  if (oldError) throw oldError;
-  if (old?.image) {
-    await saveHero(u, old.image).catch((err) => console.warn("[22] moving the picture failed:", err));
-    return old.image;
-  }
-  const { data, error } = await pictures().download(heroPath(u.id));
-  if (error) throw error;
-  return toDataUrl(data);
+// The person's own hero image.
+export async function loadHero(_user: User): Promise<string> {
+  void _user;
+  return (await api<{ image: string }>("/api/hero", "GET")).image;
 }
 export async function saveHero(_user: User, image: string) {
   void _user;

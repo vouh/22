@@ -8,14 +8,11 @@ create table if not exists public.year22 (
 
 alter table public.year22 enable row level security;
 
--- Users can only see and change their own row.
--- After the server-side save is live, run prisma/migrations/20261225234000_lock_writes so browsers can only read.
+-- Only the site server reads and writes plans (app/api/state); browsers have no access.
 drop policy if exists "own row read" on public.year22;
 drop policy if exists "own row" on public.year22;
-create policy "own row" on public.year22
-  for all to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+revoke all on public.year22 from anon, authenticated;
+grant select, insert, update, delete on public.year22 to service_role;
 
 -- Email reminders: one row per reminder emailed per day, so a reminder is never
 -- sent twice. Only the server (service role) touches this table.
@@ -27,6 +24,8 @@ create table if not exists public.year22_reminder_sends (
   primary key (user_id, item_key, day)
 );
 alter table public.year22_reminder_sends enable row level security;
+revoke all on public.year22_reminder_sends from anon, authenticated;
+grant select, insert, update, delete on public.year22_reminder_sends to service_role;
 
 -- Only the owner can add accounts (Settings → People). The server notes the email
 -- here just before creating the user; any other sign-up is refused.
@@ -202,13 +201,9 @@ create table if not exists public.year22_heroes (
 );
 alter table public.year22_heroes enable row level security;
 revoke all on public.year22_heroes from anon, authenticated;
-grant select, insert, update, delete on public.year22_heroes to authenticated, service_role;
+grant select, insert, update, delete on public.year22_heroes to service_role;
 drop policy if exists "own hero read" on public.year22_heroes;
 drop policy if exists "own hero" on public.year22_heroes;
-create policy "own hero" on public.year22_heroes
-  for all to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
 
 -- Personal pictures live in a private bucket: compressed WebP (or JPEG from Safari), 2 MB at most, one per person
 -- at "<user id>/hero.jpg". Pictures still in year22_heroes move here when next loaded or changed.
@@ -218,10 +213,6 @@ on conflict (id) do update set public = false, file_size_limit = 2097152, allowe
 
 drop policy if exists "own hero picture read" on storage.objects;
 drop policy if exists "own hero picture" on storage.objects;
-create policy "own hero picture" on storage.objects
-  for all to authenticated
-  using (bucket_id = 'heroes' and name = (select auth.uid())::text || '/hero.jpg')
-  with check (bucket_id = 'heroes' and name = (select auth.uid())::text || '/hero.jpg');
 
 -- Accounts that already exist get a code now.
 select public.year22_access_code(id) from auth.users;
