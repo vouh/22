@@ -216,6 +216,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
 
     (async () => {
       let data: State | null = null;
+      let isNew = false;
       try {
         const remote = await loadState(user);
         if (remote) {
@@ -227,7 +228,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
           data = normalize(structuredClone(DEFAULT));
           data.profile.name = user.name;
           if (!user.owner) data.design = pickedDesign(); // the colour they chose on the public page
-          await saveState(user, data);
+          isNew = true; // saved below, so a new person doesn't wait for it
         }
       } catch (err) {
         console.warn("[22] load failed:", describeError(err));
@@ -240,12 +241,13 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (tz && data.profile.timezone !== tz) {
         data.profile.timezone = tz;
-        saveState(user, data).catch((err) => console.warn("[22] timezone save failed:", describeError(err)));
+        if (!isNew) saveState(user, data).catch((err) => console.warn("[22] timezone save failed:", describeError(err)));
       }
       setLoadError("");
       Sref.current = data;
       setS(data);
       setSync("✓ Synced with database");
+      if (isNew) persist();
       // Welcome check-in, once per sign-in and day in this tab.
       try {
         if (sessionStorage.getItem("22.checkin") !== today()) { sessionStorage.setItem("22.checkin", today()); setCheckIn(true); }
@@ -254,7 +256,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
       checkDue();
     })();
     return () => { alive = false; };
-  }, [user, markHabit, checkDue, loadAttempt]);
+  }, [user, markHabit, checkDue, loadAttempt, persist]);
 
   // Keeps this device known to the server, and moves it to this account if someone else used it before.
   useEffect(() => {

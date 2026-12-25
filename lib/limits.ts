@@ -5,6 +5,8 @@ export const LIMITS = {
   email: 254,
   passwordMin: 6,
   passwordMax: 72,
+  /** From this length a password no longer needs a special character: browsers often suggest long ones without. */
+  passwordLong: 12,
   accessCode: 4,
   otpMin: 6,
   otpMax: 12,

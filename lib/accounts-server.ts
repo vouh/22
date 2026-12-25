@@ -27,13 +27,14 @@ export async function createInvited(admin: Admin, attributes: AdminUserAttribute
   const { email } = attributes;
   const { error: inviteError } = await admin.from("year22_invites").upsert({ email, created_at: new Date().toISOString() });
   if (inviteError) { console.error("[22] invite failed", inviteError); return { code: "accounts_not_ready", status: 500 }; }
+  let made = false;
   try {
     const { data, error } = await admin.auth.admin.createUser(attributes);
-    if (!error) return { user: data.user };
+    if (!error) { made = true; return { user: data.user }; }
     console.error("[22] account not created", error);
     return { code: error.code === "email_exists" ? "account_exists" : error.code ?? "accounts_failed", status: error.status ?? 500 };
   } finally {
-    await admin.from("year22_invites").delete().eq("email", email);
+    if (!made) await admin.from("year22_invites").delete().eq("email", email); // the database removes a used invite itself
   }
 }
 

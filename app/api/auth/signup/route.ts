@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { ipOf, limitKey } from "@/lib/access-server";
 import { adminClient, createInvited } from "@/lib/accounts-server";
 import { blocked, fromThisSite, parseBody, readJson } from "@/lib/guard";
@@ -14,11 +15,12 @@ export async function POST(request: Request) {
 
   try {
     const admin = adminClient();
-    const { data: allowed, error } = await admin.rpc("year22_allow", { p_key: limitKey("signup-ip", ipOf(request)) });
+    const [{ data: allowed, error }, { data: row, error: readError }] = await Promise.all([
+      admin.rpc("year22_allow", { p_key: limitKey("signup-ip", ipOf(request)) }),
+      admin.from("year22_signup_checks").select("verified_hash, verified_until").eq("email", email).maybeSingle(),
+    ]);
     if (error) throw error;
     if (!allowed) return Response.json({ code: "access_wait" }, { status: 429 });
-
-    const { data: row, error: readError } = await admin.from("year22_signup_checks").select("verified_hash, verified_until").eq("email", email).maybeSingle();
     if (readError) throw readError;
     if (!row?.verified_hash || !row.verified_until || Date.parse(row.verified_until) < Date.now() || !sameHash(row.verified_hash, hashSignupToken(email, token))) {
       return Response.json({ code: "email_unverified" }, { status: 400 });
@@ -26,7 +28,7 @@ export async function POST(request: Request) {
 
     const made = await createInvited(admin, { email, password, email_confirm: true, user_metadata: { name }, app_metadata: { terms_accepted_at: new Date().toISOString() } });
     if ("code" in made) return Response.json({ code: made.code }, { status: made.status });
-    await admin.from("year22_signup_checks").delete().eq("email", email);
+    after(async () => { await admin.from("year22_signup_checks").delete().eq("email", email); });
     return Response.json({ ok: true }, { status: 201 });
   } catch (err) {
     console.error("[22] sign-up failed", err);

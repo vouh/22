@@ -17,14 +17,16 @@ export async function POST(request: Request) {
 
   try {
     const admin = adminClient();
-    for (const key of [limitKey("signup-ip", ipOf(request)), limitKey("signup-email", email)]) {
-      const { data: allowed, error } = await admin.rpc("year22_allow", { p_key: key });
+    const limits = await Promise.all([limitKey("signup-ip", ipOf(request)), limitKey("signup-email", email)].map((key) => admin.rpc("year22_allow", { p_key: key })));
+    for (const { data: allowed, error } of limits) {
       if (error) throw error;
       if (!allowed) return Response.json({ code: "access_wait" }, { status: 429 });
     }
-    if (await findByEmail(admin, email)) return Response.json({ code: "account_exists" }, { status: 409 });
-
-    const { data: row, error: readError } = await admin.from("year22_signup_checks").select("sent_at").eq("email", email).maybeSingle();
+    const [taken, { data: row, error: readError }] = await Promise.all([
+      findByEmail(admin, email),
+      admin.from("year22_signup_checks").select("sent_at").eq("email", email).maybeSingle(),
+    ]);
+    if (taken) return Response.json({ code: "account_exists" }, { status: 409 });
     if (readError) throw readError;
     if (row?.sent_at && Date.now() - Date.parse(row.sent_at) < COOLDOWN_MS) return Response.json({ ok: true, length: SIGNUP_CODE_LEN });
 

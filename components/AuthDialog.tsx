@@ -167,7 +167,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
 
   if (codeFor) return (
     <section
-      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
+      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/80"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <form onSubmit={(e) => { e.preventDefault(); verify(code); }} className="card-dark otp-card relative w-full max-w-[22rem] shadow-2xl shadow-black/40 !px-6 !pt-7 !pb-5" noValidate>
@@ -219,7 +219,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
 
   return (
     <section
-      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
+      className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/80"
       onClick={(e) => { if (e.target === e.currentTarget && mode !== "first") onClose(); }}
     >
       <form onSubmit={submit} className="relative w-full max-w-[20rem] bg-panel border border-white/10 rounded-2xl shadow-2xl shadow-black/40 px-6 pt-5 pb-5" noValidate>
@@ -246,6 +246,8 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
           {mode === "signup" && signupStep === "details" && (
             <input ref={nameRef} className="input" autoComplete="given-name" maxLength={40} autoCapitalize="words" enterKeyHint="next" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
           )}
+          {/* Tells password managers which account a new password belongs to. */}
+          {!hasEmail && hasPassword && email && <input type="email" autoComplete="username" value={email.trim().toLowerCase()} readOnly hidden />}
           {hasEmail && (
             <input ref={emailRef} className="input" type="email" autoComplete="email" maxLength={LIMITS.email} enterKeyHint={hasPassword ? "next" : "send"} aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
@@ -267,7 +269,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
               </button>
             </div>
           )}
-          {needsConfirm && <p className="text-xs text-muted/70">{PASSWORD_RULE}</p>}
+          {(needsConfirm || (mode === "signup" && signupStep === "details")) && <p className="text-xs text-muted/70">{PASSWORD_RULE}</p>}
           {needsConfirm && (
             <input className="input" type={showPw ? "text" : "password"} autoComplete="new-password" maxLength={LIMITS.passwordMax} aria-label="Confirm password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           )}

@@ -13,11 +13,12 @@ export async function POST(request: Request) {
 
   try {
     const admin = adminClient();
-    const { data: allowed, error: limitError } = await admin.rpc("year22_allow", { p_key: limitKey("signup-check", `${ipOf(request)} ${email}`) });
+    const [{ data: allowed, error: limitError }, { data: row, error }] = await Promise.all([
+      admin.rpc("year22_allow", { p_key: limitKey("signup-check", `${ipOf(request)} ${email}`) }),
+      admin.from("year22_signup_checks").select("code_hash, tries, expires_at").eq("email", email).maybeSingle(),
+    ]);
     if (limitError) throw limitError;
     if (!allowed) return Response.json({ code: "access_wait" }, { status: 429 });
-
-    const { data: row, error } = await admin.from("year22_signup_checks").select("code_hash, tries, expires_at").eq("email", email).maybeSingle();
     if (error) throw error;
     if (!row || Date.parse(row.expires_at) < Date.now() || row.tries >= 5) return Response.json({ code: "otp_expired" }, { status: 400 });
     if (!sameHash(row.code_hash, hashSignupCode(email, code))) {

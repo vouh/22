@@ -13,13 +13,13 @@ const color = z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/), z.literal("")]);
 const dayFlags = z.record(day, z.boolean()).refine((v) => Object.keys(v).length <= 5000);
 
 export const emailSchema = z.string().trim().toLowerCase().max(LIMITS.email).regex(/^\S+@\S+\.\S+$/);
-export const PASSWORD_RULE = "Use 6 to 72 characters, with a capital letter, a number and a special character.";
+export const PASSWORD_RULE = "Use a capital letter and a number, plus a special character if it's shorter than 12 characters. 6 to 72 characters.";
 export const passwordSchema = z.string()
   .min(LIMITS.passwordMin)
   .max(LIMITS.passwordMax)
   .regex(/[A-Z]/)
   .regex(/[0-9]/)
-  .regex(/[^A-Za-z0-9]/);
+  .refine((v) => v.length >= LIMITS.passwordLong || /[^A-Za-z0-9]/.test(v));
 export const nameSchema = trimmed(LIMITS.name).min(1);
 export const accessSchema = z.string().trim().regex(/^\d{4}$/);
 export const otpSchema = z.string().trim().regex(/^\d{6,12}$/);

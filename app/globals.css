@@ -633,6 +633,8 @@ html[data-theme="light"] .splash-logo { animation-name: breathe-light; }
 /* Pages people see before signing in, on phones: full-size tap areas and readable small text. */
 .landing { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .auth-sheet { overflow-y: auto; overscroll-behavior: contain; }
+/* The page behind stands still, so typing stays quick on slower phones. */
+body:has(.auth-sheet) .landing :is(*, *::before, *::after) { animation-play-state: paused !important; }
 body:has(.gate) .install-prompt { display: none; } /* never over the access code boxes */
 @media (max-width: 1023px) {
   .landing, .gate, .auth-sheet { --text-xs: 13px; }

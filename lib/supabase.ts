@@ -137,7 +137,7 @@ export function authMessage(err: unknown) {
       user_already_exists: "That email already has an account. Sign in instead.",
       email_exists: "That email already has an account. Sign in instead.",
       terms_required: "Tick the box to accept the Terms of Use and Privacy Policy.",
-      weak_password: "Use 6 to 72 characters, with a capital letter, a number and a special character.",
+      weak_password: "That password is too easy to guess. Try a longer one, with a capital letter, a number and a special character.",
       validation_failed: "Check the details and try again.",
       bad_request: "That request was blocked. Refresh the page and try again.",
       email_address_invalid: "That email address doesn't look right.",
