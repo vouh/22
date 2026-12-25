@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function confetti() {
-  const colors = ["#FFD27A", "#FF9A1F", "#E2560E", "#FFF5E8"];
+  const colors = ["var(--sun-1)", "var(--sun-2)", "var(--sun-3)", "var(--cream)"];
   const host = [...document.querySelectorAll("dialog[open]")].pop() ?? document.body;
   for (let i = 0; i < 40; i++) {
     const c = document.createElement("i");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type InputHTMLAttributes } from "react";
-import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, pauseHabit, ruleText, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
+import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
 import type { Goal, Habit, MoneyEntry, Reminder, RepeatKind, Rule } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
 
@@ -120,7 +120,7 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
   });
 }
 
-export function habitForm(ctx: YearCtx, h?: Habit) {
+export function habitForm(ctx: YearCtx, h?: Habit, goalId = "") {
   ctx.openModal({
     title: h ? "Edit habit" : "New habit",
     body: (
@@ -128,7 +128,7 @@ export function habitForm(ctx: YearCtx, h?: Habit) {
         <Field label="Habit" name="title" defaultValue={h?.title} required placeholder="e.g. Read 10 pages" />
         <label className="field">
           <span>Supports goal</span>
-          <select className="input" name="goalId" defaultValue={h?.goalId ?? ""}>
+          <select className="input" name="goalId" defaultValue={h?.goalId ?? goalId}>
             <option value="">— none —</option>
             {ctx.S.goals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
@@ -298,6 +298,20 @@ export function deleteEntry(ctx: YearCtx, r: Reminder) {
   confirmModal(ctx, "Delete reminder?", `“${title}” at ${r.time} will be removed.`, () => {
     ctx.update((d) => { d.reminders = d.reminders.filter((x) => x.id !== r.id); });
     ctx.toast("Reminder deleted.");
+  });
+}
+
+/** The amount to earn. The owner's stays at a million. */
+export function targetForm(ctx: YearCtx) {
+  ctx.openModal({
+    title: "Financial target",
+    body: <Field label={`Amount to earn (${CURRENCY})`} name="target" type="number" required min="1" step="any" inputMode="decimal" defaultValue={targetOf(ctx.S)} />,
+    submit: (fd) => {
+      const target = +str(fd, "target");
+      if (!(target > 0)) { ctx.toast("Enter an amount above zero."); return false; }
+      ctx.update((d) => { d.profile.target = target; });
+      ctx.toast("Target saved.");
+    },
   });
 }
 

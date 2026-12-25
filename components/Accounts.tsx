@@ -39,7 +39,7 @@ export function Accounts() {
     const fd = new FormData(form);
     const made = await addAccount({ name: String(fd.get("name")).trim(), email: String(fd.get("email")).trim(), password });
     setAccounts((list) => [...(list ?? []), made]);
-    setDetails(`Hi ${made.name}, here is your 22 account.\n\nOpen: ${location.origin}\nEmail: ${made.email}\nTemporary password: ${password}\n\nWe'll email you a code when you sign in, then you choose your own password.`);
+    setDetails(`Hi ${made.name}, here is your 22 account.\n\nOpen: ${location.origin}\nEmail: ${made.email}\nTemporary password: ${password}\n\nTap “First time here?” and sign in with these. We'll email you a sign-in code, then you choose your own password. After that you get your own 4-number access code.`);
     form.reset();
     setPassword(tempPassword());
   });

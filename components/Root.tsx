@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { configured, sessionMsLeft, supabase } from "@/lib/supabase";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { configured, openAccess, sessionMsLeft, supabase } from "@/lib/supabase";
 import type { User } from "@/lib/types";
+import { AccessGate } from "./AccessGate";
 import { AuthDialog } from "./AuthDialog";
 import { Landing, type AuthMode } from "./Landing";
+import { useLook } from "./Theme";
 import { ToastProvider } from "./Toast";
 import { Splash, YearApp } from "./YearApp";
 
@@ -12,6 +14,10 @@ export function Root() {
   const [ready, setReady] = useState(!configured);
   const [user, setUser] = useState<User | null>(null);
   const [auth, setAuth] = useState<AuthMode | null>(null);
+
+  const { loaded, code, heroVersion, setLook, forget } = useLook();
+  const [firstTime, setFirstTime] = useState(false); // signing in with an email, before having a code
+  const checked = useRef(false);
 
   const openReset = useCallback(() => setAuth("reset"), []);
 
@@ -45,15 +51,27 @@ export function Root() {
     return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };
   }, []);
 
+  // Opened signed out on a device that remembers a code: pick up design changes, or drop a replaced code.
+  useEffect(() => {
+    if (!ready || !loaded || checked.current) return;
+    checked.current = true;
+    if (user || !code) return;
+    openAccess(code, heroVersion).then(
+      ({ design, image, owner }) => setLook(image ? { design, owner, hero: { v: design.hero, src: image } } : { design, owner }),
+      (err) => { if (err?.code === "access_unknown") forget(); }, // offline or busy: keep the remembered look
+    );
+  }, [ready, loaded, user, code, heroVersion, setLook, forget]);
+
   // A temporary password has to be replaced before anything else opens.
   const mode = user?.mustChange ? "first" : auth;
 
   return (
     <ToastProvider>
-      {!ready ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : <Landing onAuth={setAuth} />}
+      {!ready || !loaded ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : code || mode || firstTime ? <Landing onAuth={setAuth} onBack={() => { forget(); setFirstTime(false); }} />
+        : <AccessGate onFirstTime={() => { setFirstTime(true); setAuth("signin"); }} />}
       {ready && mode && (
         <AuthDialog
-          key={mode === "first" ? "first" : "auth"} mode={mode} userEmail={user?.email} onMode={setAuth} onDone={() => setAuth(null)}
+          key={mode === "first" ? "first" : "auth"} mode={mode} access={code} userEmail={user?.email} onMode={setAuth} onDone={() => setAuth(null)}
           onClose={() => { if (mode === "first") void supabase?.auth.signOut({ scope: "local" }); else setAuth(null); }}
         />
       )}

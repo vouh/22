@@ -64,7 +64,7 @@ export const POST = ownerOnly(async (admin, owner, body) => {
       console.error("[22] account not created", error);
       return fail(error.code === "email_exists" ? "account_exists" : error.code ?? "accounts_failed", error.status ?? 500);
     }
-    return Response.json(toAccount(data.user), { status: 201 });
+    return Response.json(toAccount(data.user), { status: 201 }); // their access code is made at their first sign-in
   } finally {
     await admin.from("year22_invites").delete().eq("email", email);
   }

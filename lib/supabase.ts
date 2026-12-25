@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Design } from "./design";
 import type { Account, State, User } from "./types";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -32,13 +33,12 @@ export const SESSION_MS = 3 * 60 * 60 * 1000;
 export const sessionMsLeft = (lastSignInAt?: string) =>
   lastSignInAt ? Date.parse(lastSignInAt) + SESSION_MS - Date.now() : 0;
 
-/** Steps 1–2: the server checks the password and emails a one-time code via Resend. */
-export async function sendCode(email: string, password: string): Promise<number> {
+/** Steps 1–2: the server finds the account by access code or email, checks the password and emails a one-time code. */
+export async function sendCode(who: { access: string } | { email: string }, password: string): Promise<{ email: string; length: number }> {
   client();
-  const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...who, password }) });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
-  const { length } = (await res.json().catch(() => ({}))) as { length?: number };
-  return typeof length === "number" && length > 0 ? length : 6;
+  return res.json();
 }
 
 /** Step 3: the code starts the real session. */
@@ -48,6 +48,16 @@ export const verifyCode = async (email: string, token: string) => {
 };
 
 export const signOut = () => client().auth.signOut();
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+  return res.json();
+}
+
+/** The look behind an access code. The image is empty when `hero` is already the current version. */
+export const openAccess = (code: string, hero: string) => post<{ design: Design; image: string; owner: boolean }>("/api/access", { code, hero });
+export const sendAccessCode = (email: string) => post<{ ok: true }>("/api/access/forgot", { email });
 
 /** Forgot password, step 1: the server emails a reset code via Resend. */
 export async function sendResetCode(email: string) {
@@ -81,6 +91,25 @@ export const updatePassword = async (password: string) => {
   if (error) throw error;
 };
 
+export const myAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "GET")).access;
+export const newAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "POST")).access;
+
+// The person's own hero image; the database only lets them reach their own row.
+const HEROES = "year22_heroes";
+export async function loadHero(u: User): Promise<string> {
+  const { data, error } = await client().from(HEROES).select("image").eq("user_id", u.id).maybeSingle();
+  if (error) throw error;
+  return data?.image ?? "";
+}
+export async function saveHero(u: User, image: string) {
+  const { error } = await client().from(HEROES).upsert({ user_id: u.id, image, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+export async function removeHero(u: User) {
+  const { error } = await client().from(HEROES).delete().eq("user_id", u.id);
+  if (error) throw error;
+}
+
 // Owner only; the server refuses everyone else.
 export const listAccounts = () => api<Account[]>("/api/accounts", "GET");
 export const addAccount = (a: { name: string; email: string; password: string }) => api<Account>("/api/accounts", "POST", a);
@@ -92,7 +121,10 @@ export function authMessage(err: unknown) {
   if (e?.code === "code_send_failed" && e.detail) return `Couldn't send the code email: ${e.detail}`;
   return (
     ({
-      invalid_credentials: "Wrong email or password.",
+      invalid_credentials: "Those sign-in details aren't right. Check them and try again.",
+      access_unknown: "That code isn't right. Check it and try again.",
+      access_wait: "Too many tries. Wait 15 minutes and try again.",
+      access_failed: "Couldn't check the code. Try again in a moment.",
       email_not_confirmed: "Confirm your email first — check your inbox for the link.",
       user_already_exists: "That email already has an account. Sign in instead.",
       email_exists: "That email already has an account. Sign in instead.",

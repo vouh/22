@@ -1,7 +1,7 @@
 "use client";
 
 import { fmtDate, money, moneyTotals, pct, targetOf, today } from "@/lib/model";
-import { confirmModal, moneyForm } from "../forms";
+import { confirmModal, moneyForm, targetForm } from "../forms";
 import { useYear } from "../YearContext";
 
 /** Cumulative earnings to reach by the end of each quarter of 2027, as a share of the target. */
@@ -9,7 +9,7 @@ const MILESTONES = [["Q1 · March", .25], ["Q2 · June", .5], ["Q3 · September"
 
 export function Money() {
   const ctx = useYear();
-  const { S, update } = ctx;
+  const { S, user, update } = ctx;
   const { earned, spent, saved, net } = moneyTotals(S);
   const target = targetOf(S);
   const thisMonth = moneyTotals(S, today().slice(0, 7)).net;
@@ -23,6 +23,7 @@ export function Money() {
           <p className="font-serif text-4xl lg:text-5xl mt-4">{money(S, earned)}</p>
           <div className="bar mt-6"><i style={{ width: `${pct(earned, target)}%` }} /></div>
           <p className="eyebrow mt-3">{pct(earned, target).toFixed(1)}% of {money(S, target)}</p>
+          {!user.owner && <button onClick={() => targetForm(ctx)} className="btn-ghost btn-sm mt-4">Set target</button>}
         </section>
         <dl className="card mt-3 space-y-3">
           {([["Expenses", spent], ["Left after expenses", net], ["Saved", saved], ["This month, after expenses", thisMonth]] as const).map(([label, n]) => (

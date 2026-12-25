@@ -19,7 +19,7 @@ const COPY: Record<AuthMode, { title: string; hint?: string; button: string; bus
   recovery: { title: "New password", button: "Save password", busy: "Saving…" },
 };
 
-export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode: AuthMode; userEmail?: string; onMode: (m: AuthMode) => void; onDone: () => void; onClose: () => void }) {
+export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }: { mode: AuthMode; access: string; userEmail?: string; onMode: (m: AuthMode) => void; onDone: () => void; onClose: () => void }) {
   const toast = useToast();
   const [email, setEmail] = useState(userEmail ?? "");
   const [password, setPassword] = useState("");
@@ -36,7 +36,7 @@ export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode:
   const codeRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
-  const hasEmail = mode === "signin" || mode === "forgot";
+  const hasEmail = mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
   const hasPassword = mode !== "forgot";
   const needsConfirm = mode === "reset" || mode === "recovery" || mode === "first";
   const copy = COPY[mode];
@@ -71,7 +71,7 @@ export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode:
   async function resend() {
     setBusy(true);
     setError("");
-    try { setCodeLen(await sendCode(codeFor, pending.current)); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
+    try { setCodeLen((await sendCode(access ? { access } : { email: codeFor }, pending.current)).length); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
     catch (err) { setError(authMessage(err)); }
     finally { setBusy(false); }
   }
@@ -103,7 +103,7 @@ export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode:
     setBusy(true);
     setError("");
     try {
-      if (mode === "signin") { setCodeLen(await sendCode(clean, password)); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(clean); }
+      if (mode === "signin") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
       else if (mode === "forgot") { await sendResetCode(clean); switchMode("reset"); setPassword(""); setWait(RESEND_WAIT); }
       // Once the code is accepted Root switches to "recovery", so a rejected password can be retried without it.
       else if (mode === "reset") { await verifyResetCode(clean, code); await updatePassword(password); toast("Password updated. You're in."); onDone(); }
@@ -162,7 +162,7 @@ export function AuthDialog({ mode, userEmail, onMode, onDone, onClose }: { mode:
             : <button type="button" onClick={resend} disabled={busy} className="quiet-link !text-xs">Send a new code</button>}
         </p>
         <div className="mt-4 pt-4 border-t border-white/10 text-center">
-          <button type="button" onClick={() => switchMode("signin")} className="text-xs font-semibold text-muted/70 hover:text-flame">← Use a different email</button>
+          <button type="button" onClick={() => switchMode("signin")} className="text-xs font-semibold text-muted/70 hover:text-flame">← Back</button>
         </div>
       </form>
     </section>

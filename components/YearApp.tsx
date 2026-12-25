@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoData, scheduled, streak, today, toMinutes, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
-import { loadState, saveState, signOut as authSignOut } from "@/lib/supabase";
+import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
@@ -17,11 +17,12 @@ import { Habits } from "./views/Habits";
 import { Schedule } from "./views/Schedule";
 import { Money } from "./views/Money";
 import { Settings } from "./views/Settings";
+import { Design } from "./views/Design";
 import { Calendar } from "./views/Calendar";
 import { Results } from "./views/Results";
 import { Today } from "./views/Today";
 import { YearContext, type ModalSpec, type YearCtx } from "./YearContext";
-import { ThemeToggle } from "./Theme";
+import { ThemeToggle, useLook } from "./Theme";
 
 const VIEWS: Record<View, { title: string; short: string; side: string; Icon: ComponentType<{ className?: string }>; Page: ComponentType }> = {
   today: { title: "Today", short: "Today", side: "Today", Icon: HomeIcon, Page: Today },
@@ -32,7 +33,10 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: BellIcon, Page: Schedule },
   money: { title: "Million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
+  design: { title: "Design", short: "Design", side: "Design", Icon: SettingsIcon, Page: Design },
 };
+/** The owner tracks a million; everyone else tracks a target they set themselves. */
+const viewOf = (id: View, owner: boolean) => (id === "money" && !owner ? { ...VIEWS.money, title: "Financial target tracker", side: "Financial target" } : VIEWS[id]);
 const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
 const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
@@ -302,7 +306,30 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset,
   }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset]);
 
-  useEffect(() => { document.title = `${VIEWS[view].title} · 22`; }, [view]);
+  // Keep this device's remembered look the same as the signed-in account.
+  const { setLook, heroVersion, code: knownCode } = useLook();
+  const hadCode = useRef(!!knownCode);
+  const design = S?.design;
+  const hero = design?.hero ?? "";
+  useEffect(() => { if (design) setLook({ design, owner: user.owner }); }, [design, user.owner, setLook]);
+  useEffect(() => {
+    if (!hero || hero === heroVersion) return;
+    let alive = true;
+    loadHero(user).then((src) => { if (alive && src) setLook({ hero: { v: hero, src } }); }, (err) => console.warn("[22] hero image failed:", describeError(err)));
+    return () => { alive = false; };
+  }, [hero, heroVersion, user, setLook]);
+  useEffect(() => {
+    let alive = true;
+    myAccessCode().then((code) => {
+      if (!alive) return;
+      setLook({ code });
+      if (!hadCode.current) toast(`Your access code is ${code}. You can always see it on Today.`);
+      hadCode.current = true;
+    }, (err) => console.warn("[22] access code failed:", describeError(err)));
+    return () => { alive = false; };
+  }, [user, setLook, toast]);
+
+  useEffect(() => { document.title = `${viewOf(view, user.owner).title} · 22`; }, [view, user.owner]);
 
   if (loadError) return (
     <main className="min-h-screen grid place-items-center p-5">
@@ -336,7 +363,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
         </div>
         <nav className="dash-nav">
           {SIDE.map((id) => {
-            const { Icon, side: label } = VIEWS[id];
+            const { Icon, side: label } = viewOf(id, user.owner);
             return (
               <button key={id} onClick={() => nav(id)} className={`dash-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined} title={collapsed ? label : undefined}>
                 <Icon /><span className="dash-label">{label}</span>
@@ -362,7 +389,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
             </button>
             <Image src={logo} alt="" className="brand-logo lg:hidden w-11 h-auto" priority />
             <div className="min-w-0 flex items-baseline gap-3">
-              <h1 className="font-serif text-lg sm:text-xl lg:text-[1.75rem] leading-tight truncate">{VIEWS[view].title}</h1>
+              <h1 className="font-serif text-lg sm:text-xl lg:text-[1.75rem] leading-tight truncate">{viewOf(view, user.owner).title}</h1>
               <p className="hidden 2xl:block text-sm text-muted/70 truncate">{greet}</p>
             </div>
           </div>
@@ -405,7 +432,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
         </div>
       </nav>
 
-      {more && <MorePanel view={view} onNav={nav} onSignOut={signOut} onClose={() => setMore(false)} />}
+      {more && <MorePanel view={view} owner={user.owner} onNav={nav} onSignOut={signOut} onClose={() => setMore(false)} />}
       {checkIn && <CheckInModal onClose={() => setCheckIn(false)} />}
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
@@ -413,7 +440,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
 }
 
 /** Every page in a panel from the left, for screens without the sidebar. */
-function MorePanel({ view, onNav, onSignOut, onClose }: { view: View; onNav: (v: View) => void; onSignOut: () => void; onClose: () => void }) {
+function MorePanel({ view, owner, onNav, onSignOut, onClose }: { view: View; owner: boolean; onNav: (v: View) => void; onSignOut: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -433,7 +460,7 @@ function MorePanel({ view, onNav, onSignOut, onClose }: { view: View; onNav: (v:
         </div>
         <nav className="grid gap-1">
           {[...SIDE, "settings" as const].map((id) => {
-            const { side, Icon } = VIEWS[id];
+            const { side, Icon } = viewOf(id, owner);
             const Glyph = id === "settings" ? GearIcon : Icon;
             return (
               <button key={id} onClick={() => { onNav(id); onClose(); }} className={`more-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined}>

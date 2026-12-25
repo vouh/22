@@ -1,0 +1,28 @@
+import { openAccess } from "@/lib/access-server";
+import { adminClient } from "@/lib/accounts-server";
+import { cleanDesign } from "@/lib/design";
+
+// Opens someone's look with their access code: colours, fonts, hero image and which wording to use, nothing else.
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as { code?: unknown; hero?: unknown } | null;
+  try {
+    const admin = adminClient();
+    const found = await openAccess(admin, request, body?.code);
+    if ("code" in found) return Response.json({ code: found.code }, { status: found.status });
+
+    const { data, error } = await admin.from("year22").select("design:state->design").eq("user_id", found.user.id).maybeSingle();
+    if (error) throw error;
+    const design = cleanDesign(data?.design);
+    // The image is only sent when this device doesn't have that version yet.
+    let image = "";
+    if (design.hero && design.hero !== body?.hero) {
+      const { data: hero, error: heroError } = await admin.from("year22_heroes").select("image").eq("user_id", found.user.id).maybeSingle();
+      if (heroError) throw heroError;
+      image = hero?.image ?? "";
+    }
+    return Response.json({ design, image, owner: found.user.app_metadata.role === "owner" });
+  } catch (err) {
+    console.error("[22] access failed", err);
+    return Response.json({ code: "access_failed" }, { status: 500 });
+  }
+}

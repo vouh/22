@@ -9,7 +9,9 @@
     "lint": "eslint",
     "db:emit": "prisma contract emit",
     "db:verify": "prisma db verify",
-    "db:accounts": "node scripts/migrate-accounts.mts"
+    "db:accounts": "node scripts/migrate.mts 20261225120000_accounts",
+    "db:access": "node scripts/migrate.mts 20261225180000_access_codes",
+    "db:codes": "node scripts/migrate.mts 20261225200000_number_codes"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",

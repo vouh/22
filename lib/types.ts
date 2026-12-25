@@ -1,3 +1,5 @@
+import type { Design } from "./design";
+
 export type Step = { id: string; text: string; done: boolean };
 
 export type Goal = {
@@ -85,6 +87,7 @@ export type State = {
   categories: string[];
   /** Where reminder emails are sent. Empty means no emails. */
   notifyEmails: string[];
+  design: Design;
 };
 
 export type User = {
@@ -101,4 +104,4 @@ export type User = {
 /** An account the owner added, as listed in Settings. */
 export type Account = { id: string; email: string; name: string; status: "new" | "active" | "suspended" };
 
-export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings";
+export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings" | "design";

@@ -31,7 +31,7 @@ function GoalCard({ g }: { g: Goal }) {
         </div>
         <div className="bar mt-5"><i style={{ width: `${p}%` }} /></div>
         <p className="text-xs text-muted/60 mt-3">
-          {g.money ? "From the million tracker" : g.steps.length ? `${doneSteps}/${g.steps.length} steps` : "From its habits, last 30 days"} · {habits.length} {habits.length === 1 ? "habit" : "habits"}{habits.length && (g.money || g.steps.length) ? ` · ${consistency(habits).label} consistent` : ""}
+          {g.money ? (ctx.user.owner ? "From the million tracker" : "From the financial target") : g.steps.length ? `${doneSteps}/${g.steps.length} steps` : "From its habits, last 30 days"} · {habits.length} {habits.length === 1 ? "habit" : "habits"}{habits.length && (g.money || g.steps.length) ? ` · ${consistency(habits).label} consistent` : ""}
           {daysLeft !== null ? ` · ${daysLeft >= 0 ? daysLeft + " days" : "Overdue"}` : ""}
         </p>
       </button>

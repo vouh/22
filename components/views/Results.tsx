@@ -29,7 +29,7 @@ function Ring({ value, label }: { value: number; label: string }) {
 }
 
 function GoalRow({ id }: { id: string }) {
-  const { S } = useYear();
+  const { S, user } = useYear();
   const g = S.goals.find((x) => x.id === id)!;
   const p = goalProgress(S, g);
   const linked = S.habits.filter((h) => h.goalId === g.id);
@@ -41,7 +41,7 @@ function GoalRow({ id }: { id: string }) {
       </div>
       <div className="bar mt-2"><i style={{ width: `${p}%` }} /></div>
       <p className="text-xs text-muted/60 mt-1.5">
-        {g.money ? "From the million tracker" : g.steps.length ? `${g.steps.filter((s) => s.done).length}/${g.steps.length} steps` : "From its habits · 30 days"}
+        {g.money ? (user.owner ? "From the million tracker" : "From the financial target") : g.steps.length ? `${g.steps.filter((s) => s.done).length}/${g.steps.length} steps` : "From its habits · 30 days"}
         {g.category ? ` · ${g.category}` : " · Uncategorized"}
         {linked.length ? ` · ${linked.length} linked ${linked.length === 1 ? "habit" : "habits"}` : ""}
       </p>

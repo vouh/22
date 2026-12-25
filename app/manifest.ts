@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "22 — Year of the First Million",
+    name: "22 — Goals, habits and money",
     short_name: "22",
-    description: "Goals, plans, daily habits with treats, and reminders for the year of the first million.",
+    description: "Goals, plans, daily habits with treats, and reminders for one year.",
     start_url: "/",
     scope: "/",
     display: "standalone",

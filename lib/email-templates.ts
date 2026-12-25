@@ -53,6 +53,21 @@ export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
   };
 }
 
+export function accessEmail(code: string) {
+  const body = `
+      <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your access code</h1>
+      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Enter this code when 22 opens, then sign in with your password.</p>
+      <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
+        <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(code)}</span>
+      </div>
+      <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">You can change it any time in Settings. If you didn't ask for this, you can ignore this email.</p>`;
+  return {
+    subject: "Your 22 access code",
+    html: layout({ preheader: "Enter it when 22 opens.", eyebrow: "Access code", body }),
+    text: `Your 22 access code: ${code}\n\nEnter it when 22 opens, then sign in with your password. If you didn't ask for this, you can ignore this email.`,
+  };
+}
+
 export function remindersEmail(items: { time: string; title: string; before: number; color: string }[]) {
   const rows = items.map((i) => `
       <tr>

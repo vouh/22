@@ -1,34 +1,58 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { addDays, colorOf, dayList, emailsOn, fmtDate, fromKey, slotsOn, today, toMinutes, weekStart, type Slot } from "@/lib/model";
+import { addDays, colorOf, counts, dayList, emailsOn, fmtDate, fromKey, nextDue, ruleText, slotsOn, today, weekStart } from "@/lib/model";
 import { notifPermission } from "@/lib/notify";
-import { alertText, deleteEntry, editSlot, entryForm } from "../forms";
+import type { Habit } from "@/lib/types";
+import { alertText, deleteEntry, entryForm, habitForm, repeatForm } from "../forms";
 import { useYear } from "../YearContext";
 
-const HOUR_PX = 56;
-const BLOCK_MIN = 30; // habits have no length, so every block is drawn as half an hour
+type Kind = "daily" | "weekly" | "interval" | "monthly" | "once" | "paused" | "none";
+const KINDS: [Kind, string][] = [
+  ["daily", "Every day"], ["weekly", "Days of the week"], ["interval", "Every few days"], ["monthly", "Monthly"], ["once", "Once"], ["paused", "Paused"],
+];
+
+/** How a habit repeats; "none" when it will never come up again. */
+const kindOf = (h: Habit): Kind => (h.pausedAt ? "paused" : nextDue(h) ? h.repeat : "none");
 
 const tint = (color: string) => ({ "--c": color }) as CSSProperties;
+const weekday = (k: string) => fromKey(k).toLocaleDateString(undefined, { weekday: "short" });
 
-/** Side-by-side lanes for blocks that overlap, like Google Calendar. */
-function layout(slots: Slot[]) {
-  const placed: { slot: Slot; start: number; lane: number; lanes: number }[] = [];
-  let group: typeof placed = [];
-  let groupEnd = -1;
-  const close = () => { const lanes = Math.max(0, ...group.map((p) => p.lane + 1)); for (const p of group) p.lanes = lanes; group = []; };
-  for (const slot of slots) {
-    const start = toMinutes(slot.time);
-    if (start >= groupEnd) close();
-    let lane = 0;
-    while (group.some((p) => p.lane === lane && p.start + BLOCK_MIN > start)) lane++;
-    const p = { slot, start, lane, lanes: 1 };
-    group.push(p);
-    placed.push(p);
-    groupEnd = Math.max(groupEnd, start + BLOCK_MIN);
-  }
-  close();
-  return placed;
+/** One habit across the week: a filled box on each day it happens, with its time. */
+function HabitLine({ h, week }: { h: Habit; week: string[] }) {
+  const ctx = useYear();
+  const { S } = ctx;
+  const now = today();
+  const next = h.pausedAt ? "" : nextDue(h);
+  const inWeek = week.some((k) => counts(h, k));
+  const note = inWeek ? "" : h.pausedAt ? "Paused" : next ? `Next on ${fmtDate(next)}` : "";
+  const edit = () => repeatForm(ctx, h);
+  return (
+    <li className={`tt-row ${h.pausedAt ? "opacity-60" : ""}`} style={tint(colorOf(S, h))}>
+      <div className="min-w-0">
+        <button type="button" onClick={edit} className="tt-name">
+          <span className="block font-medium leading-snug">{h.title}</span>
+          <span className="block text-xs text-muted/60 mt-0.5">{h.pausedAt ? "Paused · " : ""}{ruleText(h)}</span>
+        </button>
+        {!h.times.length && !h.pausedAt && <button type="button" onClick={edit} className="tt-add">+ Add a time</button>}
+      </div>
+      {/* The name button does the same and says the rule in words, so this larger target is for pointers only. */}
+      <button type="button" tabIndex={-1} aria-hidden="true" onClick={edit} className="tt-days">
+        {week.map((k) => {
+          const times = [...new Set(slotsOn(S, k).filter((s) => s.habit?.id === h.id && s.time).map((s) => s.time))];
+          const on = counts(h, k);
+          const label = h.log[k] ? "✓" : on ? times[0] ?? "Any" : "";
+          return (
+            <span
+              key={k} title={on ? `${weekday(k)} ${times.join(", ") || "any time"}${h.log[k] ? " · done" : ""}` : undefined}
+              className={`tt-cell ${on ? "on" : ""} ${h.log[k] ? "done" : ""} ${k === now ? "today" : ""}`}
+            >{label}{on && !h.log[k] && times.length > 1 && <small>+{times.length - 1}</small>}</span>
+          );
+        })}
+        {note && <span className="tt-note">{note}</span>}
+      </button>
+    </li>
+  );
 }
 
 function Delivery() {
@@ -59,85 +83,114 @@ export function Schedule() {
   const ctx = useYear();
   const { S, update } = ctx;
   const now = today();
-  const [selected, setSelected] = useState(now);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(selected), i));
-  const days = week.map((k) => ({ k, slots: slotsOn(S, k) }));
-  const timed = days.flatMap((d) => d.slots.filter((s) => s.time).map((s) => Math.floor(toMinutes(s.time) / 60)));
-  const first = Math.min(6, ...timed);
-  const last = Math.max(21, ...timed); // the last hour shown
-  const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  const anyTime = days.some((d) => d.slots.some((s) => !s.time));
+  const [start, setStart] = useState(() => weekStart(now));
+  const [picked, setPicked] = useState<Kind | "all">("all");
+  const week = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+
+  const all = S.habits.map((h) => ({ h, kind: kindOf(h) }));
+  const unset = all.filter((x) => x.kind === "none").map((x) => x.h);
+  const kinds = KINDS.map(([id, label]) => ({ id, label, n: all.filter((x) => x.kind === id).length })).filter((x) => x.n);
+  const filter = kinds.some((x) => x.id === picked) ? picked : "all"; // the last habit of a kind may have changed
+  const shown = all.filter((x) => x.kind !== "none" && (filter === "all" || x.kind === filter)).map((x) => x.h);
+  const emptyGoals = S.goals.filter((g) => !g.paused && !S.habits.some((h) => h.goalId === g.id));
+  const most = Math.max(1, ...kinds.map((x) => x.n));
+
+  const perDay = week.map((k) => ({ k, n: shown.filter((h) => counts(h, k)).length }));
+  const busiest = Math.max(1, ...perDay.map((d) => d.n));
+  const byTime = (a: Habit, b: Habit) => (a.times[0] ?? "99").localeCompare(b.times[0] ?? "99");
+  const groups = [
+    ...S.goals.map((g) => ({ id: g.id, title: g.title, color: g.color, deadline: g.deadline, habits: shown.filter((h) => h.goalId === g.id).sort(byTime) })),
+    { id: "", title: "Other habits", color: "var(--flame)", deadline: "", habits: shown.filter((h) => !S.goals.some((g) => g.id === h.goalId)).sort(byTime) },
+  ].filter((g) => g.habits.length);
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 mb-5">
-        <button className="cal-nav" onClick={() => setSelected(addDays(selected, -7))} aria-label="Previous week">‹</button>
-        <button className="btn-ghost btn-sm" onClick={() => setSelected(now)}>Today</button>
-        <button className="cal-nav" onClick={() => setSelected(addDays(selected, 7))} aria-label="Next week">›</button>
+        <button className="cal-nav" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week">‹</button>
+        <button className="btn-ghost btn-sm" onClick={() => setStart(weekStart(now))}>This week</button>
+        <button className="cal-nav" onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
         <h2 className="font-serif text-lg ml-1">{fromKey(week[0]).toLocaleDateString(undefined, { month: "short", day: "numeric" })} – {fmtDate(week[6])}</h2>
-        <button onClick={() => entryForm(ctx)} className="btn btn-sm whitespace-nowrap ml-auto">+ Reminder</button>
+        <div className="flex gap-2 ml-auto">
+          <button onClick={() => habitForm(ctx)} className="btn btn-sm whitespace-nowrap">+ Habit</button>
+          <button onClick={() => entryForm(ctx)} className="btn-ghost btn-sm whitespace-nowrap">+ Reminder</button>
+        </div>
       </div>
 
-      <section className="card wk">
-        <div className="wk-row wk-days">
-          <span className="max-md:hidden" />
-          {week.map((k) => (
-            <button key={k} onClick={() => setSelected(k)} className={`wk-head ${k === now ? "today" : ""} ${k === selected ? "selected" : ""}`} aria-pressed={k === selected} aria-label={fmtDate(k)}>
-              <span>{fromKey(k).toLocaleDateString(undefined, { weekday: "short" })}</span>
-              <b>{fromKey(k).getDate()}</b>
-            </button>
-          ))}
-        </div>
-
-        {/* Phones: the chosen day as a readable list */}
-        <ul className="md:hidden wk-list">
-          {slotsOn(S, selected).map((s) => (
-            <li key={s.key + s.time}>
-              <button onClick={() => editSlot(ctx, s)} className="row w-full text-left">
-                <span className="w-12 flex-none text-sm font-semibold text-flame">{s.time || "Any"}</span>
-                <i className="cal-habit-pip" style={{ background: s.color }} aria-hidden="true" />
-                <span className={`flex-1 min-w-0 text-sm font-medium leading-snug ${s.done ? "line-through text-muted/50" : ""}`}>{s.title}</span>
-              </button>
-            </li>
-          ))}
-          {!slotsOn(S, selected).length && <li className="empty">Nothing scheduled</li>}
-        </ul>
-
-        {anyTime && (
-          <div className="wk-row wk-any">
-            <span className="wk-hour">Any</span>
-            {days.map(({ k, slots }) => (
-              <div key={k} className={`wk-day ${k === selected ? "selected" : ""}`}>
-                {slots.filter((s) => !s.time).map((s) => (
-                  <button key={s.key} onClick={() => editSlot(ctx, s)} className={`cal-chip ${s.done ? "done" : ""}`} style={tint(s.color)} title={s.title}>{s.title}</button>
-                ))}
-              </div>
+      {(unset.length > 0 || emptyGoals.length > 0) && (
+        <section className="card mb-4">
+          <h3 className="font-serif text-lg">Not on your timetable yet</h3>
+          <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+            {unset.map((h) => (
+              <li key={h.id}>
+                <button type="button" onClick={() => repeatForm(ctx, h)} className="tt-missing" style={tint(colorOf(S, h))}>
+                  <span className="min-w-0"><b>{h.title}</b><span>{h.repeat === "weekly" && !h.days.length ? "No days picked" : h.repeat === "once" ? "One-off, not coming up again" : "Has ended"}</span></span>
+                  <i>+ Set repeat</i>
+                </button>
+              </li>
             ))}
-          </div>
-        )}
+            {emptyGoals.map((g) => (
+              <li key={g.id}>
+                <button type="button" onClick={() => habitForm(ctx, undefined, g.id)} className="tt-missing" style={tint(g.color)}>
+                  <span className="min-w-0"><b>{g.title}</b><span>Goal with no habits</span></span>
+                  <i>+ Add habit</i>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        <div className="wk-row">
-          <div>{hours.map((h) => <div key={h} className="wk-hour" style={{ height: HOUR_PX }}>{String(h).padStart(2, "0")}:00</div>)}</div>
-          {days.map(({ k, slots }) => (
-            <div key={k} className={`wk-day ${k === selected ? "selected" : ""}`}>
-              {hours.map((h) => {
-                const time = `${String(h).padStart(2, "0")}:00`;
-                return (
-                  // Pointer shortcut only; keyboard users have the "+ Reminder" button.
-                  <button key={h} tabIndex={-1} className="wk-cell" style={{ height: HOUR_PX }} aria-label={`Add reminder ${fmtDate(k)} ${time}`}
-                    onClick={() => entryForm(ctx, undefined, { date: k, time })} />
-                );
-              })}
-              {layout(slots.filter((s) => s.time)).map(({ slot, start, lane, lanes }) => (
-                <button
-                  key={slot.key + slot.time} onClick={() => editSlot(ctx, slot)} className={`wk-block ${slot.done ? "done" : ""}`} title={`${slot.time} ${slot.title}`}
-                  style={{ ...tint(slot.color), top: ((start - first * 60) / 60) * HOUR_PX, height: (BLOCK_MIN / 60) * HOUR_PX - 2, left: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 2px)` }}
-                ><b>{slot.time}</b> {slot.title}</button>
+      {kinds.length > 0 && (
+        <div className="grid lg:grid-cols-2 gap-4 mb-4">
+          <section className="card">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="eyebrow">How they repeat</h3>
+              {filter !== "all" && <button type="button" onClick={() => setPicked("all")} className="quiet-link">Show all</button>}
+            </div>
+            <div className="mt-3 space-y-1">
+              {kinds.map(({ id, label, n }) => (
+                <button key={id} type="button" aria-pressed={filter === id} onClick={() => setPicked(filter === id ? "all" : id)} className={`tt-kind ${filter !== "all" && filter !== id ? "opacity-45" : ""}`}>
+                  <span>{label}</span><span className="tt-track"><i style={{ width: `${(n / most) * 100}%` }} /></span><b>{n}</b>
+                </button>
               ))}
             </div>
-          ))}
+          </section>
+
+          <section className="card flex flex-col">
+            <h3 className="eyebrow">Habits each day</h3>
+            <ul className="tt-bars">
+              {perDay.map(({ k, n }) => (
+                <li key={k} className={k === now ? "today" : ""} title={`${fmtDate(k)}: ${n} ${n === 1 ? "habit" : "habits"}`}>
+                  <b>{n}</b><i style={{ height: `${(n / busiest) * 5}rem` }} aria-hidden="true" /><span>{weekday(k)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
-      </section>
+      )}
+
+      {groups.length ? (
+        <section className="card tt">
+          <div className="tt-row tt-head">
+            <p className="tt-key"><span><i />Planned</span><span><i className="done">✓</i>Done</span></p>
+            <div className="tt-days">
+              {week.map((k) => <span key={k} className={k === now ? "today" : ""}>{weekday(k)}<b>{fromKey(k).getDate()}</b></span>)}
+            </div>
+          </div>
+          {groups.map((g) => (
+            <div key={g.id}>
+              <h3 className="tt-goal">
+                <i className="cal-habit-pip" style={{ background: g.color }} aria-hidden="true" />
+                <span className="font-serif text-lg leading-tight flex-1 min-w-0">{g.title}</span>
+                {g.deadline && <span className="text-xs text-muted/60 flex-none">Due {fmtDate(g.deadline)}</span>}
+              </h3>
+              <ul>{g.habits.map((h) => <HabitLine key={h.id} h={h} week={week} />)}</ul>
+            </div>
+          ))}
+        </section>
+      ) : (
+        !unset.length && !emptyGoals.length && <div className="card empty">No habits yet. Add one to start your timetable.</div>
+      )}
 
       <Delivery />
 

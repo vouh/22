@@ -1,7 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { colorOf, consistency, counts, goalProgress, money, moneyTotals, pct, periodProgress, streak, targetOf, today, treatInfo, weekScore, yearInfo } from "@/lib/model";
 import type { Habit } from "@/lib/types";
+import { AccessBadge } from "../AccessCode";
+import { useLook } from "../Theme";
 import { goalForm, habitForm } from "../forms";
 import { CheckIcon } from "../icons";
 import { useYear } from "../YearContext";
@@ -46,7 +49,8 @@ const PARTS: [string, (t: string) => boolean][] = [
 
 export function Today() {
   const ctx = useYear();
-  const { S, nav, claimTreat, toggleStep, openCheckIn } = ctx;
+  const { S, user, nav, claimTreat, toggleStep, openCheckIn } = ctx;
+  const { heroSrc } = useLook();
   const y = yearInfo(S);
   const k = today();
   const habits = S.habits.filter((h) => counts(h, k)).sort((a, b) => (a.times[0] ?? "").localeCompare(b.times[0] ?? ""));
@@ -59,8 +63,9 @@ export function Today() {
 
   return (
     <>
+      {heroSrc && <Image src={heroSrc} alt="" width={1200} height={500} unoptimized className="today-hero" />}
       <section className="card-dark max-sm:p-5 lg:p-10">
-        <p className="eyebrow">Year 22</p>
+        <div className="flex items-center justify-between gap-3"><p className="eyebrow">Year 22</p><AccessBadge /></div>
         <p className="font-serif text-3xl lg:text-5xl mt-2 lg:mt-4">Day {y.day} <span className="text-muted/50 text-xl lg:text-3xl">of {y.total}</span></p>
         <div className="flex items-center gap-4 mt-4 lg:mt-8">
           <div className="bar flex-1"><i style={{ width: `${y.pct}%` }} /></div>
@@ -72,7 +77,7 @@ export function Today() {
         <Stat label="Habits" value={`${doneCount}/${habits.length}`} />
         <Stat label="This week" value={`${week.done}/${week.due}`} />
         <Stat label="Consistency · 30 days" value={consistency(S.habits).label} />
-        <Stat label="Million" value={`${pct(earned, target).toFixed(earned ? 1 : 0)}%`} />
+        <Stat label={user.owner ? "Million" : "Financial target"} value={`${pct(earned, target).toFixed(earned ? 1 : 0)}%`} />
       </section>
 
       <div className="grid lg:grid-cols-5 gap-8 mt-7 lg:mt-10">

@@ -1,4 +1,4 @@
-const VERSION = '22-v5';
+const VERSION = '22-v6';
 const SHELL = ['/', '/brand/icon-192.png', '/brand/icon-512.png', '/brand/logo.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,6 +17,7 @@ self.addEventListener('activate', (e) => {
 // Only same-origin requests are cached; Supabase traffic always goes straight to the network.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
+  if (new URL(e.request.url).pathname.startsWith('/api/')) return; // personal answers are never kept on the device
   const nav = e.request.mode === 'navigate';
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);

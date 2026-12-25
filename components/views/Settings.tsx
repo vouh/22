@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { authMessage, sendResetCode } from "@/lib/supabase";
+import { AccessSettings } from "../AccessCode";
 import { Accounts } from "../Accounts";
+import { AppUpdate } from "../AppUpdate";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
 
 export function Settings() {
-  const { S, user, update, toast, signOut, openReset } = useYear();
+  const { S, user, update, toast, signOut, openReset, nav } = useYear();
   const [sending, setSending] = useState(false);
 
   return (
@@ -115,6 +117,17 @@ export function Settings() {
         <button onClick={() => { void signOut(); }} className="btn-ghost btn-sm">Sign out</button>
         </div>
       </section>
+
+      <section className="card space-y-4">
+        <div>
+          <h3 className="eyebrow">Design</h3>
+          <p className="text-sm text-muted/60 mt-1">Your own colours, fonts and hero image.</p>
+        </div>
+        <button type="button" onClick={() => nav("design")} className="btn btn-sm">Change design</button>
+      </section>
+
+      <AccessSettings />
+      <AppUpdate />
 
       {user.owner && <Accounts />}
     </div>

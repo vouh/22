@@ -1,3 +1,4 @@
+import { cleanDesign, NO_DESIGN } from "./design";
 import type { Goal, Habit, Reminder, Rule, State } from "./types";
 
 export const DAY = 864e5;
@@ -54,6 +55,7 @@ export const DEFAULT: State = {
   money: [],
   categories: ["Money", "Business", "Health", "Learning", "Relationships", "Personal"],
   notifyEmails: [],
+  design: NO_DESIGN,
 };
 
 export const normalize = (d: Partial<State>): State => {
@@ -62,7 +64,7 @@ export const normalize = (d: Partial<State>): State => {
   const habits = S.habits.map(fillHabit);
   const goals = S.goals.map((g, i) => ({ ...g, color: g.color || COLORS[i % COLORS.length] }));
   const reminders = S.reminders.map((r) => ({ ...r, habitId: r.habitId ?? "", alerts: r.alerts ?? [...ALERTS], color: r.color || "#FF9A1F" }));
-  return { ...S, goals, habits, reminders };
+  return { ...S, goals, habits, reminders, design: cleanDesign(S.design) };
 };
 
 export const NEW_RULE: Rule = { repeat: "daily", days: [0, 1, 2, 3, 4, 5, 6], gapDays: 2, monthDay: 1, start: "", end: "", times: [], alerts: ALERTS };
@@ -143,6 +145,20 @@ export function notDueReason(h: Habit, k: string) {
   if (h.end && k > h.end) return `Ended ${fmtDate(h.end)}`;
   if (h.repeat === "weekly" && !h.days.length) return "No days picked";
   return ruleText({ ...h, times: [], end: "" }).replace(" · any time", "");
+}
+
+/** The next day a habit is due, from today; "" when its repeat never lands again. */
+export function nextDue(h: Habit) {
+  const k0 = today();
+  if (h.repeat === "once") return h.start >= k0 && !h.skips[h.start] ? h.start : "";
+  // Two years covers the longest gap between repeats, counted from a future start.
+  const from = h.start > k0 ? h.start : k0;
+  for (let i = 0; i < 731; i++) {
+    const k = addDays(from, i);
+    if (h.end && k > h.end) return "";
+    if (scheduled(h, k)) return k;
+  }
+  return "";
 }
 
 /** Due that day: the rule lands on it and it wasn't skipped. */
