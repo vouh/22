@@ -2,7 +2,7 @@
 
 import { PALETTES } from "@/lib/design";
 import { designFor, paletteOf, PLANS, rememberColor } from "@/lib/plans";
-import { Brand } from "./Brand";
+import { Brand, STAR } from "./Brand";
 import { ArrowIcon } from "./icons";
 import { PeopleCollage } from "./PeopleCollage";
 import { ThemeToggle, useLook } from "./Theme";
@@ -31,7 +31,7 @@ export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () 
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-5 sm:px-10 grid lg:grid-cols-[1.2fr_1fr] items-center content-center gap-10 lg:gap-14 min-h-[calc(100dvh-6rem)] pt-8 sm:pt-10 pb-12">
+      <div className="relative z-10 mx-auto max-w-7xl px-5 sm:px-10 grid lg:grid-cols-[1fr_1.15fr] items-center content-center gap-8 lg:gap-8 min-h-[calc(100dvh-6rem)] pt-8 sm:pt-10 pb-12">
         <div className="min-w-0">
           <h1 className="land-title">
             Make the plan.<br />
@@ -42,7 +42,7 @@ export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () 
           <fieldset className="mt-6 sm:mt-8">
             <legend className="font-semibold">Pick your colour to start</legend>
             <div className="mp-swatches">
-              <svg key={palette} className="mp-shine" viewBox="32 34 36 40" aria-hidden="true"><path d="M50 34Q52.5 51.5 68 54 52.5 56.5 50 74 47.5 56.5 32 54 47.5 51.5 50 34Z" /></svg>
+              <svg key={palette} className="mp-shine" viewBox="6 -2 94 94" aria-hidden="true"><path d={STAR} /></svg>
               {PALETTES.map((p, i) => {
                 const c = p[theme];
                 return (
@@ -57,7 +57,7 @@ export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () 
 
           <div className="mp-actions">
             <button type="button" onClick={onCreate} className="land-cta">Create account <ArrowIcon className="w-5 h-5" /></button>
-            <button type="button" onClick={onSite} className="land-ghost land-ghost-lg">Go to your site</button>
+            <button type="button" onClick={onSite} className="land-ghost land-ghost-lg">Your profile</button>
           </div>
         </div>
 

@@ -21,7 +21,7 @@ const KEY = "22.color";
 export function pickedDesign(): Design {
   let name = "";
   try { name = localStorage.getItem(KEY) ?? ""; } catch {}
-  return designFor(name);
+  return designFor(name || "Lavender");
 }
 export function designFor(name: string): Design {
   const p = PALETTES.find((x) => x.name === name);
@@ -29,4 +29,4 @@ export function designFor(name: string): Design {
 }
 export const rememberColor = (name: string) => { try { localStorage.setItem(KEY, name); } catch {} };
 /** The palette a design uses; own colours fall back to the first one. */
-export const paletteOf = (d: Design) => paletteFor(d)?.name ?? PALETTES[0].name;
+export const paletteOf = (d: Design) => paletteFor(d)?.name ?? "Lavender";

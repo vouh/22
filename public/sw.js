@@ -1,4 +1,4 @@
-const VERSION = '22-v7';
+const VERSION = '22-v8';
 const SHELL = ['/', '/brand/mustar-192.png', '/brand/mustar-512.png', '/brand/logo.png'];
 
 self.addEventListener('install', (e) => {

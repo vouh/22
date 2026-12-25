@@ -2,11 +2,14 @@ import Image from "next/image";
 import logo from "@/public/brand/logo.png";
 import { SITE_NAME } from "@/lib/plans";
 
-/** The "a" of the name: an open arch with a four-point star under it. */
+/** Mustar's own star: five points, tilted, with one arm reaching up. Drawn in a 100 x 100 box. */
+export const STAR = "M30.0 15.4 52.1 30.1 90.1 5.4 69.6 45.8 86.5 66.3 60.0 67.3 45.8 89.8 36.6 64.9 10.9 58.3 31.7 41.9Z";
+
+/** The "a" of the name: an open arch with the rising star under it. */
 const arch = (
   <svg viewBox="0 0 100 72" aria-hidden="true">
     <path className="mp-arch" d="M7 72 36 19Q50-5 64 19L93 72" />
-    <path className="mp-star" d="M50 34Q52.5 51.5 68 54 52.5 56.5 50 74 47.5 56.5 32 54 47.5 51.5 50 34Z" />
+    <g className="mp-star" transform="translate(48.5 58) scale(.38) translate(-50 -50)"><path d={STAR} /></g>
   </svg>
 );
 

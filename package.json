@@ -11,7 +11,8 @@
     "db:verify": "prisma db verify",
     "db:accounts": "node scripts/migrate.mts 20261225120000_accounts",
     "db:access": "node scripts/migrate.mts 20261225180000_access_codes",
-    "db:codes": "node scripts/migrate.mts 20261225200000_number_codes"
+    "db:codes": "node scripts/migrate.mts 20261225200000_number_codes",
+    "db:address": "node scripts/migrate.mts 20261225220000_reminder_address"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",

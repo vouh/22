@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Dancing_Script, Fraunces, Inter, Lora, Michroma, Nunito, Playfair_Display, Plus_Jakarta_Sans, Poppins, Quicksand, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/Theme";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -23,7 +24,7 @@ const fonts = [jakarta, michroma, fraunces, inter, nunito, poppins, quicksand, g
 const BOOT = `try{var b=JSON.parse(localStorage.getItem("22.boot")),e=document.documentElement;if(b){e.dataset.theme=b.theme;for(var k in b.vars)e.style.setProperty(k,b.vars[k])}}catch(_){}`;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app"),
+  metadataBase: new URL(SITE_URL),
   title: "Mustar Plan",
   description: "Your goals, daily habits and money in one place, in your own colours.",
   icons: { icon: [{ url: "/brand/mustar-32.png", sizes: "32x32" }, { url: "/brand/mustar-192.png", sizes: "192x192" }], apple: "/brand/mustar-apple.png" },

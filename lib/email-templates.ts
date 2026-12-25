@@ -3,8 +3,8 @@
 import { alertLabel } from "./model";
 import { SITE_NAME } from "./plans";
 import { escapeHtml } from "./resend";
+import { SITE_URL as SITE } from "./site";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://22-kibiru.vercel.app";
 /** Keep in sync with Supabase → Auth → Providers → Email → "Email OTP Expiration". */
 export const CODE_TTL_MIN = 10;
 
@@ -57,15 +57,15 @@ export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
 export function accessEmail(code: string) {
   const body = `
       <h1 style="margin:0 0 12px;font-family:${SERIF};font-size:26px;font-weight:600;color:${C.cream}">Your access code</h1>
-      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Tap Go to your site and enter this code, then sign in with your password.</p>
+      <p style="margin:0 0 24px;font-family:${SANS};font-size:15px;line-height:1.6;color:${C.muted}">Tap Your profile and enter this code, then sign in with your password.</p>
       <div style="margin:0 0 24px;padding:18px 8px;border-radius:14px;background:${C.night};border:1px solid rgba(255,154,31,.35);text-align:center">
         <span style="font-family:${SERIF};font-size:36px;font-weight:700;letter-spacing:12px;color:${C.gold};padding-left:12px">${escapeHtml(code)}</span>
       </div>
       <p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.6;color:${C.muted}">You can change it any time in Settings. If you didn't ask for this, you can ignore this email.</p>`;
   return {
     subject: `Your ${SITE_NAME} access code`,
-    html: layout({ preheader: "Tap Go to your site and enter it.", eyebrow: "Access code", body }),
-    text: `Your ${SITE_NAME} access code: ${code}\n\nTap Go to your site and enter it, then sign in with your password. If you didn't ask for this, you can ignore this email.`,
+    html: layout({ preheader: "Tap Your profile and enter it.", eyebrow: "Access code", body }),
+    text: `Your ${SITE_NAME} access code: ${code}\n\nTap Your profile and enter it, then sign in with your password. If you didn't ask for this, you can ignore this email.`,
   };
 }
 

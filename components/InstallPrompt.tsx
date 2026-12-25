@@ -1,5 +1,6 @@
 "use client";
 
+import { STAR } from "./Brand";
 import { useEffect, useRef, useState } from "react";
 
 type InstallChoiceEvent = Event & {
@@ -85,7 +86,7 @@ export function InstallPrompt() {
   return (
     <aside className="install-prompt" role="dialog" aria-labelledby="install-title" aria-describedby="install-description">
       <button type="button" className="install-close" onClick={snooze} aria-label="Remind me in six hours">×</button>
-      <div className="install-mark" aria-hidden="true">★</div>
+      <div className="install-mark" aria-hidden="true"><svg viewBox="0 -5 100 100" width="28" height="28" fill="currentColor"><path d={STAR} /></svg></div>
       <div className="install-copy">
         <h2 id="install-title">Install Mustar Plan</h2>
         <p id="install-description">Keep your goals and daily plan one tap away.</p>
