@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { LIMITS } from "@/lib/limits";
+import { emailSchema, nameSchema } from "@/lib/schemas";
 import { authMessage, sendResetCode } from "@/lib/supabase";
 import { AccessSettings } from "../AccessCode";
-import { Accounts } from "../Accounts";
 import { AppUpdate } from "../AppUpdate";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
@@ -20,7 +21,9 @@ export function Settings() {
         onSubmit={(e) => {
           e.preventDefault();
           const fd = new FormData(e.currentTarget);
-          update((d) => { d.profile.name = String(fd.get("name")).trim(); });
+          const name = nameSchema.safeParse(String(fd.get("name") ?? ""));
+          if (!name.success && String(fd.get("name") ?? "").trim()) { toast("Use a name up to 40 characters."); return; }
+          update((d) => { d.profile.name = name.success ? name.data : ""; });
           toast("Saved.");
         }}
       >
@@ -59,8 +62,9 @@ export function Settings() {
           onSubmit={(e) => {
             e.preventDefault();
             const input = e.currentTarget.elements.namedItem("category") as HTMLInputElement;
-            const name = input.value.trim();
+            const name = input.value.trim().slice(0, LIMITS.category);
             if (!name) return;
+            if (S.categories.length >= LIMITS.categories) { toast("You already have the most categories this plan can hold."); return; }
             if (S.categories.some((c) => c.toLowerCase() === name.toLowerCase())) { toast(`“${name}” already exists.`); return; }
             update((d) => { d.categories.push(name); });
             input.value = "";
@@ -96,8 +100,9 @@ export function Settings() {
           onSubmit={(e) => {
             e.preventDefault();
             const input = e.currentTarget.elements.namedItem("email") as HTMLInputElement;
-            const em = input.value.trim().toLowerCase();
-            if (!input.checkValidity() || !em) { toast("Enter a valid email address."); return; }
+            const checked = emailSchema.safeParse(input.value);
+            if (!checked.success) { toast("Enter a valid email address."); return; }
+            const em = checked.data;
             if (S.notifyEmails.includes(em)) { toast(`${em} is already on the list.`); return; }
             if (S.notifyEmails.length >= 20) { toast("You can add up to 20 addresses."); return; }
             update((d) => { d.notifyEmails.push(em); });
@@ -105,7 +110,7 @@ export function Settings() {
             input.focus();
           }}
         >
-          <input name="email" type="email" className="input text-sm" placeholder="name@example.com" aria-label="Schedule email address" required />
+          <input name="email" type="email" maxLength={LIMITS.email} className="input text-sm" placeholder="name@example.com" aria-label="Schedule email address" required />
           <button className="btn btn-sm">Add</button>
         </form>}
       </section>
@@ -131,7 +136,15 @@ export function Settings() {
       <AccessSettings />
       <AppUpdate />
 
-      {user.owner && <Accounts />}
+      {user.owner && (
+        <section className="card space-y-4">
+          <div>
+            <h3 className="eyebrow">People</h3>
+            <p className="text-sm text-muted/60 mt-1">See every account, add one, suspend it, reset its password or delete it.</p>
+          </div>
+          <button type="button" onClick={() => nav("people")} className="btn btn-sm">Manage people</button>
+        </section>
+      )}
     </div>
   );
 }

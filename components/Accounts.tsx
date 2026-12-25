@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { addAccount, authMessage, deleteAccount, listAccounts, suspendAccount } from "@/lib/supabase";
+import { LIMITS } from "@/lib/limits";
+import { accountCreateSchema } from "@/lib/schemas";
+import { SITE_URL } from "@/lib/site";
+import { addAccount, authMessage, deleteAccount, listAccounts, resetAccountPassword, suspendAccount } from "@/lib/supabase";
 import type { Account } from "@/lib/types";
 import { Field } from "./forms";
 import { useYear } from "./YearContext";
 
-const STATUS: Record<Account["status"], string> = { new: "Hasn't set a password yet", active: "Active", suspended: "Suspended" };
+const STATUS: Record<Account["status"], string> = { new: "Hasn't finished joining", active: "Active", suspended: "Suspended" };
 
 /** A random starter password without look-alike characters. */
 const tempPassword = () => {
@@ -14,20 +17,23 @@ const tempPassword = () => {
   return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => chars[n % chars.length]).join("");
 };
 
-/** Owner only: add, suspend and delete accounts. The server checks the owner again on every call. */
-export function Accounts() {
-  const { openModal, toast } = useYear();
+const joined = (day: string) => new Date(day).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** Owner only: every account, with add, suspend, reset password and delete. The server checks the owner again on every call. */
+export function People() {
+  const { user, openModal, toast } = useYear();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [password, setPassword] = useState(tempPassword);
-  const [details, setDetails] = useState(""); // sign-in details to pass on, shown once
 
   useEffect(() => {
+    if (!user.owner) return;
     let alive = true;
     listAccounts().then((a) => { if (alive) setAccounts(a); }, (err) => { if (alive) setError(authMessage(err)); });
     return () => { alive = false; };
-  }, []);
+  }, [user.owner]);
+
+  if (!user.owner) return null;
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -35,24 +41,62 @@ export function Accounts() {
     try { await work(); } catch (err) { setError(authMessage(err)); } finally { setBusy(false); }
   }
 
-  const add = (form: HTMLFormElement) => run(async () => {
-    const fd = new FormData(form);
-    const made = await addAccount({ name: String(fd.get("name")).trim(), email: String(fd.get("email")).trim(), password });
-    setAccounts((list) => [...(list ?? []), made]);
-    setDetails(`Hi ${made.name}, here is your Mustar Plan account.\n\nOpen: ${location.origin}\nEmail: ${made.email}\nTemporary password: ${password}\n\nTap “Dashboard” and sign in with these. We'll email you a sign-in code, then you choose your own password. After that you get your own 4-number access code.`);
-    form.reset();
-    setPassword(tempPassword());
+  const replace = (next: Account) => setAccounts((list) => list?.map((x) => (x.id === next.id ? next : x)) ?? null);
+
+  /** The sign-in details to pass on. The password can't be looked up again, only reset. */
+  const share = (a: Account, password: string, reset: boolean) => {
+    const text = `Hi ${a.name || "there"}, ${reset ? "your Mustar Plan password was reset" : "here is your Mustar Plan account"}.\n\nOpen: ${SITE_URL}\nEmail: ${a.email}\nTemporary password: ${password}\n\nTap “Dashboard” and sign in with these. We'll email you a sign-in code, then you choose your own password.${reset ? "" : " After that you get your own 4-number access code."}`;
+    openModal({
+      title: reset ? "Password reset" : "Account added",
+      body: <><p className="text-sm text-muted/70">Send them this. You won&apos;t see the password again after closing.</p><p className="text-sm whitespace-pre-wrap break-words rounded-xl border border-[var(--line)] p-4 select-all">{text}</p></>,
+      okLabel: "Copy details",
+      submit: () => { navigator.clipboard.writeText(text).then(() => toast("Copied."), () => toast("Couldn't copy. Select the text instead.")); return false; },
+    });
+  };
+
+  const add = (name = "", email = "") => openModal({
+    title: "Add account",
+    body: (
+      <>
+        <Field label="Name" name="name" maxLength={LIMITS.name} autoComplete="off" required defaultValue={name} />
+        <Field label="Email" name="email" type="email" maxLength={LIMITS.email} autoComplete="off" required defaultValue={email} />
+        <Field label="Temporary password (6 to 72 characters)" name="temp" minLength={LIMITS.passwordMin} maxLength={LIMITS.passwordMax} autoComplete="off" required defaultValue={tempPassword()} />
+      </>
+    ),
+    okLabel: "Add account",
+    submit: (fd) => {
+      const checked = accountCreateSchema.safeParse({ name: String(fd.get("name")), email: String(fd.get("email")), password: String(fd.get("temp")) });
+      if (!checked.success) { toast("Check the name, email and password."); return false; }
+      const details = checked.data;
+      void run(async () => {
+        try {
+          const made = await addAccount(details);
+          setAccounts((list) => [made, ...(list ?? [])]);
+          share(made, details.password, false);
+        } catch (err) { toast(authMessage(err)); add(details.name, details.email); }
+      });
+    },
+  });
+
+  const reset = (a: Account) => openModal({
+    title: "Reset password",
+    body: <p>Give {a.name || a.email} a new temporary password? Their old one stops working, and they choose their own when they next sign in.</p>,
+    okLabel: "Reset password",
+    submit: () => {
+      const password = tempPassword();
+      void run(async () => { const next = await resetAccountPassword(a.id, password); replace(next); share(next, password, true); });
+    },
   });
 
   const suspend = (a: Account) => run(async () => {
     const next = await suspendAccount(a.id, a.status !== "suspended");
-    setAccounts((list) => list?.map((x) => (x.id === a.id ? next : x)) ?? null);
+    replace(next);
     toast(next.status === "suspended" ? "Account suspended." : "Account restored.");
   });
 
   const remove = (a: Account) => openModal({
     title: "Delete account",
-    body: <p>Delete {a.name || a.email} and all of their goals, habits and reminders? This can&apos;t be undone.</p>,
+    body: <p>Delete {a.name || a.email} ({a.email}) and all of their goals, habits and reminders? This can&apos;t be undone.</p>,
     okLabel: "Delete account",
     danger: true,
     submit: () => {
@@ -65,50 +109,35 @@ export function Accounts() {
   });
 
   return (
-    <section className="card space-y-4">
-      <div>
-        <h3 className="eyebrow">People</h3>
-        <p className="text-sm text-muted/60 mt-1">Each person has their own private space. You can&apos;t see their goals, habits or reminders here.</p>
+    <div className="max-w-3xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted/60 max-w-md">Everyone with an account. You can&apos;t see their goals, habits or money.</p>
+        <button type="button" className="btn" disabled={busy} onClick={() => add()}>Add account</button>
       </div>
-
-      {accounts?.length ? (
-        <ul className="divide-y divide-[var(--line)]">
-          {accounts.map((a) => (
-            <li key={a.id} className="py-3">
-              <p className="font-medium truncate">{a.name || a.email}</p>
-              <p className="text-xs text-muted/60 mt-0.5 break-all">{a.email} · {STATUS[a.status]}</p>
-              <div className="flex gap-2 mt-2">
-                <button type="button" disabled={busy} onClick={() => suspend(a)} className="btn-ghost btn-sm">{a.status === "suspended" ? "Restore" : "Suspend"}</button>
-                <button type="button" disabled={busy} onClick={() => remove(a)} className="btn-ghost btn-sm text-red-400">Delete</button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        !error && <p className="text-sm text-muted/60">{accounts ? "No other accounts yet" : "Loading…"}</p>
-      )}
-
-      {details && (
-        <div className="rounded-xl border border-[var(--line)] p-4" role="status">
-          <p className="text-sm font-semibold">Account added. Send them this:</p>
-          <p className="text-sm whitespace-pre-wrap break-words mt-2">{details}</p>
-          <div className="flex gap-2 mt-3">
-            <button
-              type="button" className="btn btn-sm"
-              onClick={() => { navigator.clipboard.writeText(details).then(() => toast("Copied."), () => toast("Couldn't copy. Select the text instead.")); }}
-            >Copy details</button>
-            <button type="button" className="btn-ghost btn-sm" onClick={() => setDetails("")}>Done</button>
-          </div>
-        </div>
-      )}
-
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void add(e.currentTarget); }}>
-        <Field label="Username" name="name" maxLength={40} autoComplete="off" required />
-        <Field label="Email" name="email" type="email" autoComplete="off" required />
-        <Field label="Temporary password (6 characters or more)" name="temp" minLength={6} autoComplete="off" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        {error && <p className="text-sm font-semibold text-red-400" role="alert">{error}</p>}
-        <button className="btn btn-sm" disabled={busy}>{busy ? "Working…" : "Add account"}</button>
-      </form>
-    </section>
+      {error && <p className="text-sm font-semibold text-red-400" role="alert">{error}</p>}
+      <section className="card" aria-busy={busy}>
+        <h3 className="eyebrow">{accounts ? `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}` : "Accounts"}</h3>
+        {accounts?.length ? (
+          <ul className="divide-y divide-[var(--line)] mt-2">
+            {accounts.map((a) => (
+              <li key={a.id} className="py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{a.name || a.email}</p>
+                  <p className="text-sm text-muted/70 break-all">{a.email}</p>
+                  <p className="text-xs text-muted/60 mt-0.5"><span className={a.status === "suspended" ? "font-semibold text-red-400" : ""}>{STATUS[a.status]}</span> · {a.own ? "Added by you" : "Signed up"} {joined(a.joined)}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={busy} onClick={() => reset(a)} className="btn-ghost btn-sm" aria-label={`Reset password for ${a.email}`}>Reset password</button>
+                  <button type="button" disabled={busy} onClick={() => suspend(a)} className="btn-ghost btn-sm" aria-label={`${a.status === "suspended" ? "Restore" : "Suspend"} ${a.email}`}>{a.status === "suspended" ? "Restore" : "Suspend"}</button>
+                  <button type="button" disabled={busy} onClick={() => remove(a)} className="btn-ghost btn-sm text-red-400" aria-label={`Delete ${a.email}`}>Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          !error && <p className="text-sm text-muted/60 mt-3">{accounts ? "No other accounts yet" : "Loading…"}</p>
+        )}
+      </section>
+    </div>
   );
 }

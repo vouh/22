@@ -103,7 +103,7 @@ export type User = {
   mustChange: boolean;
 };
 
-/** An account the owner added, as listed in Settings. */
-export type Account = { id: string; email: string; name: string; status: "new" | "active" | "suspended" };
+/** Someone else's account, as listed on the owner's People page. */
+export type Account = { id: string; email: string; name: string; status: "new" | "active" | "suspended"; /** Added by the owner, not signed up by themselves. */ own: boolean; joined: string };
 
-export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings" | "design";
+export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings" | "design" | "people";

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LIMITS } from "@/lib/limits";
+import { emailSchema, nameSchema, otpSchema, passwordSchema } from "@/lib/schemas";
 import { authMessage, configured, sendCode, sendResetCode, signUp, updatePassword, verifyCode, verifyResetCode } from "@/lib/supabase";
 import { Brand } from "./Brand";
 import { CloseIcon } from "./icons";
 import type { AuthMode } from "./Landing";
-import { useLook } from "./Theme";
 import { useToast } from "./Toast";
 
 const DEFAULT_CODE_LEN = 6;
@@ -22,12 +23,12 @@ const COPY: Record<AuthMode, { title: string; hint?: string; button: string; bus
 
 export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }: { mode: AuthMode; access: string; userEmail?: string; onMode: (m: AuthMode) => void; onDone: () => void; onClose: () => void }) {
   const toast = useToast();
-  const { owner } = useLook();
   const [name, setName] = useState("");
   const [email, setEmail] = useState(userEmail ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [agreed, setAgreed] = useState(false); // to the terms, when signing up
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [codeFor, setCodeFor] = useState(""); // email a sign-in code was sent to
@@ -40,6 +41,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
+  const agreeRef = useRef<HTMLInputElement>(null);
   const hasEmail = mode === "signup" || mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
   const hasPassword = mode !== "forgot";
   const needsConfirm = mode === "reset" || mode === "recovery" || mode === "first";
@@ -58,7 +60,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   }, [wait]);
 
   async function verify(token: string) {
-    if (token.length !== CODE_LEN) return setError(`Enter the ${CODE_LEN}-digit code from the email.`);
+    if (!otpSchema.safeParse(token).success || token.length !== CODE_LEN) return setError(`Enter the ${CODE_LEN}-digit code from the email.`);
     setBusy(true);
     setError("");
     try { await verifyCode(codeFor, token); }
@@ -97,20 +99,19 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
-    if (mode === "signup" && !name.trim()) return setError("Enter your name.");
-    if (hasEmail && !clean) return setError("Enter your email.");
-    if (mode === "reset" && code.length < 6) return setError("Enter the code from the email.");
+    if (mode === "signup" && !nameSchema.safeParse(name).success) return setError("Enter your name, up to 40 characters.");
+    if (hasEmail && !emailSchema.safeParse(clean).success) return setError("Enter a valid email address.");
+    if (mode === "reset" && !otpSchema.safeParse(code).success) return setError("Enter the code from the email.");
     if (hasPassword && !password) return setError("Enter your password.");
-    if (mode === "signup" && password.length < 6) return setError("Use at least 6 characters for your password.");
-    if (needsConfirm) {
-      if (password.length < 6) return setError("Use at least 6 characters for your password.");
-      if (password !== confirm) return setError("The two passwords don't match.");
-    }
+    if (hasPassword && password.length > LIMITS.passwordMax) return setError("Use 6 to 72 characters for your password.");
+    if ((mode === "signup" || needsConfirm) && !passwordSchema.safeParse(password).success) return setError("Use 6 to 72 characters for your password.");
+    if (mode === "signup" && !agreed) { agreeRef.current?.focus(); return setError("Tick the box to accept the Terms of Use and Privacy Policy."); }
+    if (needsConfirm && password !== confirm) return setError("The two passwords don't match.");
     setBusy(true);
     setError("");
     try {
       if (mode === "signup") {
-        await signUp({ name: name.trim(), email: clean, password });
+        await signUp({ name: name.trim(), email: clean, password, accepted: agreed });
         onMode("signin"); // the account exists now, so if the code can't be sent they can just sign in
       }
       if (mode === "signin" || mode === "signup") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
@@ -188,7 +189,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
           <CloseIcon className="w-4 h-4" />
         </button>}
         <div className="flex flex-col items-center text-center">
-          <Brand owner={owner} className="w-16" mark="text-xl" />
+          <Brand mark="text-xl" />
           <h1 className="mt-3 text-lg font-bold tracking-tight">{copy.title}</h1>
           {copy.hint && <p className="text-xs text-muted/70 mt-1">{copy.hint}</p>}
           {mode === "reset" && (
@@ -207,7 +208,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
             <input ref={nameRef} className="input" autoComplete="given-name" maxLength={40} autoCapitalize="words" enterKeyHint="next" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
           )}
           {hasEmail && (
-            <input ref={emailRef} className="input" type="email" autoComplete="email" enterKeyHint={hasPassword ? "next" : "send"} aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input ref={emailRef} className="input" type="email" autoComplete="email" maxLength={LIMITS.email} enterKeyHint={hasPassword ? "next" : "send"} aria-label="Email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
           {mode === "reset" && (
             <input
@@ -220,7 +221,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
               <input
                 ref={pwRef} className="input pr-14" type={showPw ? "text" : "password"} aria-label={needsConfirm ? "New password" : "Password"}
                 placeholder={needsConfirm ? "New password" : "Password"}
-                autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === "signin" ? "current-password" : "new-password"} maxLength={LIMITS.passwordMax} value={password} onChange={(e) => setPassword(e.target.value)}
               />
               <button type="button" onClick={() => setShowPw((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted/70 hover:text-muted">
                 {showPw ? "Hide" : "Show"}
@@ -228,7 +229,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
             </div>
           )}
           {needsConfirm && (
-            <input className="input" type={showPw ? "text" : "password"} autoComplete="new-password" aria-label="Confirm password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <input className="input" type={showPw ? "text" : "password"} autoComplete="new-password" maxLength={LIMITS.passwordMax} aria-label="Confirm password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           )}
         </div>
 
@@ -238,12 +239,16 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
           </div>
         )}
 
+        {mode === "signup" && (
+          <label className="auth-legal">
+            <input ref={agreeRef} type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError(""); }} />
+            <span>By continuing, I accept the <a href="/terms" target="_blank">Terms of Use</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
+          </label>
+        )}
+
         {error && <p className="mt-3 text-xs font-semibold text-red-400 bg-red-500/10 rounded-lg px-3 py-2" role="alert">{error}</p>}
 
-        <button className="btn w-full mt-4 py-2.5" disabled={busy}>{busy ? copy.busy : copy.button}</button>
-        {mode === "signup" && (
-          <p className="auth-legal">By creating an account, you agree to our <a href="/terms" target="_blank">Terms of Use</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</p>
-        )}
+        <button className={`btn w-full mt-4 py-2.5${mode === "signup" && !agreed ? " opacity-50" : ""}`} disabled={busy}>{busy ? copy.busy : copy.button}</button>
 
         {mode === "reset" && (
           <p className="mt-4 text-center text-xs text-muted/70">

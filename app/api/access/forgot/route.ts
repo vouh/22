@@ -1,14 +1,17 @@
 import { accessCode, ipOf, limitKey } from "@/lib/access-server";
 import { adminClient, findByEmail, isSuspended } from "@/lib/accounts-server";
 import { accessEmail } from "@/lib/email-templates";
+import { blocked, fromThisSite, parseBody, readJson } from "@/lib/guard";
 import { sendEmail } from "@/lib/resend";
+import { emailOnlySchema } from "@/lib/schemas";
 
 // Emails someone their access code, or says that no account uses that email.
 // Limited per connection and per email, so it can't be used to test long lists of addresses.
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!/^\S+@\S+\.\S+$/.test(email)) return Response.json({ code: "validation_failed" }, { status: 400 });
+  if (!fromThisSite(request)) return blocked();
+  const parsed = parseBody(emailOnlySchema, await readJson(request));
+  if ("response" in parsed) return parsed.response;
+  const { email } = parsed.data;
 
   try {
     const admin = adminClient();

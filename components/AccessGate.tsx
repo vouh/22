@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LIMITS } from "@/lib/limits";
+import { emailSchema } from "@/lib/schemas";
 import { authMessage, openAccess, sendAccessCode } from "@/lib/supabase";
 import { Brand } from "./Brand";
 import { SiteFooter } from "./SiteFooter";
@@ -46,11 +48,11 @@ export function AccessGate({ onBack, onEmail }: { onBack: () => void; onEmail: (
         {forgot ? (
           <form
             className="mt-6 space-y-3" noValidate
-            onSubmit={(e) => { e.preventDefault(); void run(async () => { await sendAccessCode(email); setSentTo(email.trim()); setForgot(false); }); }}
+            onSubmit={(e) => { e.preventDefault(); if (!emailSchema.safeParse(email).success) { setError("Enter a valid email address."); return; } void run(async () => { await sendAccessCode(email); setSentTo(email.trim()); setForgot(false); }); }}
           >
             <h1 className="font-serif text-2xl">Forgot your code?</h1>
             <p className="text-sm text-muted/70">Enter your email and we&apos;ll send it to you.</p>
-            <input ref={input} className="input" type="email" autoComplete="email" aria-label="Email" placeholder="Email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }} />
+            <input ref={input} className="input" type="email" autoComplete="email" maxLength={LIMITS.email} aria-label="Email" placeholder="Email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }} />
             {error && <p className="text-sm font-semibold text-red-400" role="alert">{error}</p>}
             <button className="btn w-full" disabled={busy}>{busy ? "Sending…" : "Send my code"}</button>
             <button type="button" className="quiet-link" onClick={() => { setForgot(false); setError(""); }}>← Back</button>

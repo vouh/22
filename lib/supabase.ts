@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Design } from "./design";
+import { REQUEST_HEADER, REQUEST_VALUE } from "./limits";
 import { HERO_BUCKET, heroPath } from "./pictures";
 import type { Account, State, User } from "./types";
+
+const siteHeaders = { "Content-Type": "application/json", [REQUEST_HEADER]: REQUEST_VALUE };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -22,11 +25,9 @@ export async function loadState(u: User): Promise<State | null> {
   return (data?.state as State) ?? null;
 }
 
-export async function saveState(u: User, state: State) {
-  const { error } = await client()
-    .from(TABLE)
-    .upsert({ user_id: u.id, email: u.email, state, updated_at: new Date().toISOString() });
-  if (error) throw error;
+export async function saveState(_user: User, state: State) {
+  void _user;
+  await api("/api/state", "POST", { state });
 }
 
 /** Sign-in lasts this long; after that the code is asked for again. */
@@ -37,13 +38,13 @@ export const sessionMsLeft = (lastSignInAt?: string) =>
 /** Steps 1–2: the server finds the account by access code or email, checks the password and emails a one-time code. */
 export async function sendCode(who: { access: string } | { email: string }, password: string): Promise<{ email: string; length: number }> {
   client();
-  const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...who, password }) });
+  const res = await fetch("/api/auth/code", { method: "POST", headers: siteHeaders, body: JSON.stringify({ ...who, password }) });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
   return res.json();
 }
 
 /** Creates the person's own account; signing in with an emailed code comes next. */
-export const signUp = (a: { name: string; email: string; password: string }) => post<{ ok: true }>("/api/auth/signup", a);
+export const signUp = (a: { name: string; email: string; password: string; accepted: boolean }) => post<{ ok: true }>("/api/auth/signup", a);
 
 /** Step 3: the code starts the real session. */
 export const verifyCode = async (email: string, token: string) => {
@@ -54,7 +55,7 @@ export const verifyCode = async (email: string, token: string) => {
 export const signOut = () => client().auth.signOut();
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(path, { method: "POST", headers: siteHeaders, body: JSON.stringify(body) });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
   return res.json();
 }
@@ -66,7 +67,7 @@ export const sendAccessCode = (email: string) => post<{ ok: true }>("/api/access
 /** Forgot password, step 1: the server emails a reset code via Resend. */
 export async function sendResetCode(email: string) {
   client();
-  const res = await fetch("/api/auth/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  const res = await fetch("/api/auth/reset", { method: "POST", headers: siteHeaders, body: JSON.stringify({ email }) });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
 }
 
@@ -81,7 +82,7 @@ async function api<T>(path: string, method: string, body?: unknown): Promise<T> 
   const { data } = await client().auth.getSession();
   const res = await fetch(path, {
     method,
-    headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}`, "Content-Type": "application/json" },
+    headers: { ...siteHeaders, Authorization: `Bearer ${data.session?.access_token ?? ""}` },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
@@ -120,25 +121,20 @@ export async function loadHero(u: User): Promise<string> {
   if (error) throw error;
   return toDataUrl(data);
 }
-export async function saveHero(u: User, image: string) {
-  const file = await (await fetch(image)).blob();
-  // Each device keeps its own copy, so the file itself isn't cached and a new picture shows at once.
-  const { error } = await pictures().upload(heroPath(u.id), file, { upsert: true, contentType: file.type, cacheControl: "0" });
-  if (error) throw error;
-  const { error: oldError } = await client().from(OLD_HEROES).delete().eq("user_id", u.id);
-  if (oldError) throw oldError;
+export async function saveHero(_user: User, image: string) {
+  void _user;
+  await api("/api/hero", "POST", { image });
 }
-export async function removeHero(u: User) {
-  const { error } = await pictures().remove([heroPath(u.id)]);
-  if (error) throw error;
-  const { error: oldError } = await client().from(OLD_HEROES).delete().eq("user_id", u.id);
-  if (oldError) throw oldError;
+export async function removeHero(_user: User) {
+  void _user;
+  await api("/api/hero", "DELETE");
 }
 
 // Owner only; the server refuses everyone else.
 export const listAccounts = () => api<Account[]>("/api/accounts", "GET");
 export const addAccount = (a: { name: string; email: string; password: string }) => api<Account>("/api/accounts", "POST", a);
 export const suspendAccount = (id: string, suspended: boolean) => api<Account>("/api/accounts", "PATCH", { id, suspended });
+export const resetAccountPassword = (id: string, password: string) => api<Account>("/api/accounts", "PATCH", { id, password });
 export const deleteAccount = (id: string) => api<{ ok: true }>("/api/accounts", "DELETE", { id });
 
 export function authMessage(err: unknown) {
@@ -154,8 +150,10 @@ export function authMessage(err: unknown) {
       email_not_confirmed: "Confirm your email first — check your inbox for the link.",
       user_already_exists: "That email already has an account. Sign in instead.",
       email_exists: "That email already has an account. Sign in instead.",
-      weak_password: "Use at least 6 characters for your password.",
-      validation_failed: "That email address doesn't look right.",
+      terms_required: "Tick the box to accept the Terms of Use and Privacy Policy.",
+      weak_password: "Use 6 to 72 characters for your password.",
+      validation_failed: "Check the details and try again.",
+      bad_request: "That request was blocked. Refresh the page and try again.",
       email_address_invalid: "That email address doesn't look right.",
       over_request_rate_limit: "Too many attempts. Wait a minute and try again.",
       over_email_send_rate_limit: "Too many emails sent. Wait a minute and try again.",

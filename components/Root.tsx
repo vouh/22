@@ -14,7 +14,8 @@ import { Splash, YearApp } from "./YearApp";
 export function Root() {
   const [ready, setReady] = useState(!configured);
   const [user, setUser] = useState<User | null>(null);
-  const [auth, setAuth] = useState<AuthMode | null>(null);
+  // "Dashboard" on the policy pages leads here with sign-in already open.
+  const [auth, setAuth] = useState<AuthMode | null>(() => (typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "dashboard" ? "signin" : null));
 
   const { loaded, code, forget } = useLook();
   const [gate, setGate] = useState(false); // asking for an access code
@@ -23,6 +24,7 @@ export function Root() {
   const openReset = useCallback(() => setAuth("reset"), []);
 
   useEffect(() => {
+    if (new URLSearchParams(location.search).has("open")) history.replaceState(null, "", "/");
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
     const sb = supabase;
     if (!sb) return;
@@ -46,7 +48,7 @@ export function Root() {
         return { id: u.id, email: u.email ?? "", name: String(u.user_metadata.name ?? ""), owner: u.app_metadata.role === "owner", trusted: u.app_metadata.role === "owner" || !!u.app_metadata.added_by, mustChange };
       });
       if (event === "PASSWORD_RECOVERY") setAuth("recovery");
-      else if (u && event === "SIGNED_IN") setAuth((m) => (m === "recovery" ? m : null));
+      else if (u && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setAuth((m) => (m === "recovery" ? m : null));
       setReady(true);
     });
     return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };

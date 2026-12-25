@@ -1,5 +1,3 @@
-import Image from "next/image";
-import logo from "@/public/brand/logo.webp";
 import { SITE_NAME } from "@/lib/plans";
 
 /** Mustar's own star: five points, tilted, with one arm reaching up. Drawn in a 100 x 100 box. */
@@ -13,9 +11,8 @@ const arch = (
   </svg>
 );
 
-/** The owner's pages keep the 22 logo; everyone else sees the site's own name. */
-export function Brand({ owner = false, className = "", mark = "", iconOnly = false }: { owner?: boolean; /** Size of the 22 logo. */ className?: string; /** Text size of the name. */ mark?: string; iconOnly?: boolean }) {
-  if (owner) return <Image src={logo} alt="22" className={`brand-logo h-auto ${className}`} priority />;
+/** The site's name, or only its arch and star with `iconOnly`. */
+export function Brand({ mark = "", iconOnly = false }: { /** Text size. */ mark?: string; iconOnly?: boolean }) {
   return (
     <span className={`mp-mark ${mark}`} role="img" aria-label={SITE_NAME}>
       {iconOnly ? arch : <span aria-hidden="true">Must{arch}r Plan</span>}

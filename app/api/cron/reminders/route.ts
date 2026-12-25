@@ -19,7 +19,7 @@ async function handle(request: Request) {
     return Response.json(result);
   } catch (err) {
     console.error("[22] reminder run failed", err);
-    return Response.json({ error: err instanceof Error ? err.message : "Reminder run failed" }, { status: 500 });
+    return Response.json({ error: "Reminder run failed" }, { status: 500 });
   }
 }
 

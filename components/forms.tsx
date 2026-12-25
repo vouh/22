@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type InputHTMLAttributes } from "react";
+import { LIMITS } from "@/lib/limits";
 import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
 import type { Goal, Habit, MoneyEntry, Reminder, RepeatKind, Rule } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
@@ -14,10 +15,10 @@ export const Field = ({ label, name, ...input }: FieldProps) => (
   </label>
 );
 
-export const Area = ({ label, name, defaultValue = "", rows = 2 }: { label: string; name: string; defaultValue?: string; rows?: number }) => (
+export const Area = ({ label, name, defaultValue = "", rows = 2, maxLength }: { label: string; name: string; defaultValue?: string; rows?: number; maxLength?: number }) => (
   <label className="field">
     <span>{label}</span>
-    <textarea className="input" name={name} rows={rows} defaultValue={defaultValue} />
+    <textarea className="input" name={name} rows={rows} defaultValue={defaultValue} maxLength={maxLength} />
   </label>
 );
 
@@ -71,7 +72,7 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
     title: g ? "Edit goal" : "New goal",
     body: (
       <>
-        <Field label="Goal" name="title" defaultValue={g?.title} required placeholder="e.g. Launch my business" />
+        <Field label="Goal" name="title" defaultValue={g?.title} maxLength={LIMITS.title} required placeholder="e.g. Launch my business" />
         <div className="grid grid-cols-2 gap-3">
           <label className="field">
             <span>Category</span>
@@ -83,8 +84,8 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
           <Field label="Deadline" name="deadline" type="date" defaultValue={g?.deadline || yearInfo(ctx.S).end.toLocaleDateString("en-CA")} />
         </div>
         <Field label="Colour (its habits use it too)" name="color" type="color" defaultValue={g?.color || COLORS[ctx.S.goals.length % COLORS.length]} />
-        <Area label="Why does this matter?" name="why" defaultValue={g?.why} />
-        <Area label="Plan — one step per line" name="steps" rows={5} defaultValue={g?.steps.map((s) => s.text).join("\n")} />
+        <Area label="Why does this matter?" name="why" defaultValue={g?.why} maxLength={LIMITS.why} />
+        <Area label="Plan — one step per line" name="steps" rows={5} maxLength={LIMITS.steps * (LIMITS.step + 1)} defaultValue={g?.steps.map((s) => s.text).join("\n")} />
         {g && (
           <button type="button" onClick={() => deleteGoal(ctx, g)} className="btn-ghost btn-sm text-red-400">
             Delete goal
@@ -94,10 +95,13 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
     ),
     submit: (fd) => {
       const data = {
-        title: str(fd, "title"), category: str(fd, "category"), deadline: str(fd, "deadline"), why: str(fd, "why"), color: str(fd, "color"),
+        title: str(fd, "title").slice(0, LIMITS.title), category: str(fd, "category").slice(0, LIMITS.category), deadline: str(fd, "deadline"), why: str(fd, "why").slice(0, LIMITS.why), color: str(fd, "color"),
       };
       if (!data.title) { ctx.toast("Give the goal a name."); return false; }
-      const lines = stepLines(fd);
+      if (!g && ctx.S.goals.length >= LIMITS.goals) { ctx.toast("You already have the most goals this plan can hold."); return false; }
+      if (data.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(data.deadline)) { ctx.toast("Pick a real deadline."); return false; }
+      if (data.color && !/^#[0-9a-fA-F]{6}$/.test(data.color)) { ctx.toast("Pick a colour."); return false; }
+      const lines = stepLines(fd).slice(0, LIMITS.steps).map((line) => line.slice(0, LIMITS.step));
       if (g) {
         const found = ctx.S.goals.some((x) => x.id === g.id);
         if (!found) { ctx.toast("That goal is no longer here."); return false; }
@@ -125,7 +129,7 @@ export function habitForm(ctx: YearCtx, h?: Habit, goalId = "") {
     title: h ? "Edit habit" : "New habit",
     body: (
       <>
-        <Field label="Habit" name="title" defaultValue={h?.title} required placeholder="e.g. Read 10 pages" />
+        <Field label="Habit" name="title" defaultValue={h?.title} maxLength={LIMITS.title} required placeholder="e.g. Read 10 pages" />
         <label className="field">
           <span>Supports goal</span>
           <select className="input" name="goalId" defaultValue={h?.goalId ?? goalId}>
@@ -140,8 +144,8 @@ export function habitForm(ctx: YearCtx, h?: Habit, goalId = "") {
           </label>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-2"><Field label="Treat 🎁" name="treat" defaultValue={h?.treat} placeholder="e.g. Pizza night" /></div>
-          <Field label="Every N check-ins" name="every" type="number" min={1} defaultValue={h?.every || 7} />
+          <div className="col-span-2"><Field label="Treat 🎁" name="treat" defaultValue={h?.treat} maxLength={LIMITS.treat} placeholder="e.g. Pizza night" /></div>
+          <Field label="Every N check-ins" name="every" type="number" min={1} max={365} defaultValue={h?.every || 7} />
         </div>
         {h && (
           <button type="button" onClick={() => deleteHabit(ctx, h)} className="btn-ghost btn-sm text-red-400">
@@ -153,10 +157,12 @@ export function habitForm(ctx: YearCtx, h?: Habit, goalId = "") {
     okLabel: h ? "Save" : "Next: repeat",
     submit: (fd) => {
       const data = {
-        title: str(fd, "title"), goalId: str(fd, "goalId"), color: fd.get("inherit") ? "" : str(fd, "color"),
-        treat: str(fd, "treat"), every: Math.max(1, +str(fd, "every") || 7),
+        title: str(fd, "title").slice(0, LIMITS.title), goalId: str(fd, "goalId"), color: fd.get("inherit") ? "" : str(fd, "color"),
+        treat: str(fd, "treat").slice(0, LIMITS.treat), every: Math.min(365, Math.max(1, +str(fd, "every") || 7)),
       };
       if (!data.title) { ctx.toast("Give the habit a name."); return false; }
+      if (!h && ctx.S.habits.length >= LIMITS.habits) { ctx.toast("You already have the most habits this plan can hold."); return false; }
+      if (data.color && !/^#[0-9a-fA-F]{6}$/.test(data.color)) { ctx.toast("Pick a colour."); return false; }
       if (h) { ctx.update((d) => { Object.assign(d.habits.find((x) => x.id === h.id)!, data); }); return; }
       const nh: Habit = { ...structuredClone(NEW_RULE), id: uid(), claimed: 0, log: {}, skips: {}, misses: {}, pausedAt: "", start: today(), times: ["08:00"], ...data };
       ctx.update((d) => { d.habits.push(nh); });
@@ -172,11 +178,11 @@ const readRule = (fd: FormData, h: Habit): Rule => ({
   repeat: (str(fd, "repeat") || "daily") as RepeatKind,
   // Fields hidden for this kind of repeat keep their earlier value.
   days: fd.get("repeat") === "weekly" ? fd.getAll("days").map(Number) : h.days,
-  gapDays: Math.max(1, Math.round(+str(fd, "gapDays")) || h.gapDays),
+  gapDays: Math.min(365, Math.max(1, Math.round(+str(fd, "gapDays")) || h.gapDays)),
   monthDay: Math.min(31, Math.max(1, Math.round(+str(fd, "monthDay")) || h.monthDay)),
   start: str(fd, "start"), end: str(fd, "end"),
-  times: [...new Set(fd.getAll("times").map(String).filter(Boolean))].sort(),
-  alerts: fd.getAll("alerts").map(Number),
+  times: [...new Set(fd.getAll("times").map(String).filter((t) => /^\d{2}:\d{2}$/.test(t)))].sort().slice(0, 12),
+  alerts: fd.getAll("alerts").map(Number).filter((n) => n === 0 || n === 15 || n === 30),
 });
 
 function RepeatFields({ h }: { h: Habit }) {
@@ -239,6 +245,7 @@ export function repeatForm(ctx: YearCtx, h: Habit) {
     submit: (fd) => {
       const rule = readRule(fd, h);
       if (rule.repeat === "weekly" && !rule.days.length) { ctx.toast("Pick at least one day"); return false; }
+      if ((rule.start && !/^\d{4}-\d{2}-\d{2}$/.test(rule.start)) || (rule.end && !/^\d{4}-\d{2}-\d{2}$/.test(rule.end))) { ctx.toast("Pick a real date."); return false; }
       if (rule.repeat !== "once" && rule.end && rule.end < rule.start) { ctx.toast("The end date is before the start"); return false; }
       ctx.update((d) => {
         const x = d.habits.find((y) => y.id === h.id);
@@ -262,7 +269,7 @@ export function entryForm(ctx: YearCtx, r?: Reminder, preset: { habitId?: string
             {ctx.S.habits.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
           </select>
         </label>
-        <Field label="Title (optional if linked)" name="title" defaultValue={r?.title} placeholder="e.g. Send invoices" />
+        <Field label="Title (optional if linked)" name="title" defaultValue={r?.title} maxLength={LIMITS.title} placeholder="e.g. Send invoices" />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Time" name="time" type="time" defaultValue={r?.time || preset.time || "09:00"} required />
           <Field label="One date only (optional)" name="date" type="date" defaultValue={r?.date ?? preset.date ?? ""} />
@@ -276,10 +283,13 @@ export function entryForm(ctx: YearCtx, r?: Reminder, preset: { habitId?: string
     ),
     submit: (fd) => {
       const data = {
-        title: str(fd, "title"), habitId: str(fd, "habitId"), time: str(fd, "time"), date: str(fd, "date"),
+        title: str(fd, "title").slice(0, LIMITS.title), habitId: str(fd, "habitId"), time: str(fd, "time"), date: str(fd, "date"),
         days: fd.getAll("days").map(Number), alerts: fd.getAll("alerts").map(Number), color: str(fd, "color"),
       };
       if (!data.title && !data.habitId) { ctx.toast("Add a title or link a habit"); return false; }
+      if (!r && ctx.S.reminders.length >= LIMITS.reminders) { ctx.toast("You already have the most reminders this plan can hold."); return false; }
+      if (!/^\d{2}:\d{2}$/.test(data.time)) { ctx.toast("Pick a time."); return false; }
+      if (data.date && !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) { ctx.toast("Pick a real date."); return false; }
       if (!data.date && !data.days.length) { ctx.toast("Pick a date or at least one day"); return false; }
       ctx.update((d) => {
         if (r) Object.assign(d.reminders.find((x) => x.id === r.id)!, data);
@@ -309,7 +319,7 @@ export function targetForm(ctx: YearCtx) {
     body: <Field label={`Amount to earn (${CURRENCY})`} name="target" type="number" required min="1" step="any" inputMode="decimal" defaultValue={targetOf(ctx.S)} />,
     submit: (fd) => {
       const target = +str(fd, "target");
-      if (!(target > 0)) { ctx.toast("Enter an amount above zero."); return false; }
+      if (!(target > 0) || target > LIMITS.amount) { ctx.toast("Enter an amount above zero."); return false; }
       ctx.update((d) => { d.profile.target = target; });
       ctx.toast("Target saved.");
     },
@@ -321,13 +331,18 @@ export function moneyForm(ctx: YearCtx, type: MoneyEntry["type"]) {
     title: { in: "Money earned", out: "Expense", save: "Money saved" }[type],
     body: (
       <>
-        <Field label={`Amount (${CURRENCY})`} name="amount" type="number" required min="0.01" step="any" inputMode="decimal" />
-        <Field label="What for?" name="note" placeholder={{ in: "e.g. Client payment, sales", out: "e.g. Rent, stock", save: "e.g. Savings account" }[type]} />
+        <Field label={`Amount (${CURRENCY})`} name="amount" type="number" required min="0.01" max={LIMITS.amount} step="any" inputMode="decimal" />
+        <Field label="What for?" name="note" maxLength={LIMITS.note} placeholder={{ in: "e.g. Client payment, sales", out: "e.g. Rent, stock", save: "e.g. Savings account" }[type]} />
         <Field label="Date" name="date" type="date" defaultValue={today()} required />
       </>
     ),
     submit: (fd) => {
-      ctx.update((d) => { d.money.push({ id: uid(), type, amount: Math.abs(+str(fd, "amount")), note: str(fd, "note"), date: str(fd, "date") }); });
+      const amount = Math.abs(+str(fd, "amount"));
+      const date = str(fd, "date");
+      if (!(amount > 0) || amount > LIMITS.amount) { ctx.toast("Enter an amount above zero."); return false; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { ctx.toast("Pick a real date."); return false; }
+      if (ctx.S.money.length >= LIMITS.money) { ctx.toast("You already have the most money entries this plan can hold."); return false; }
+      ctx.update((d) => { d.money.push({ id: uid(), type, amount, note: str(fd, "note").slice(0, LIMITS.note), date }); });
       if (type === "in") ctx.toast("Stacking. Keep going.");
     },
   });

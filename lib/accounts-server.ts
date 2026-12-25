@@ -13,7 +13,7 @@ export const bearer = (request: Request) => /^Bearer (.+)$/.exec(request.headers
 /** The signed-in owner, or null for everyone else. Reads the live record, not the token's copy. */
 export async function getOwner(request: Request, admin: Admin): Promise<User | null> {
   const token = bearer(request);
-  if (!token) return null;
+  if (!token || token.length > 4096) return null;
   const { data, error } = await admin.auth.getUser(token);
   return !error && data.user.app_metadata.role === "owner" ? data.user : null;
 }

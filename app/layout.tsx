@@ -21,7 +21,7 @@ const dancing = Dancing_Script({ subsets: ["latin"], variable: "--font-dancing",
 const fonts = [jakarta, michroma, fraunces, inter, nunito, poppins, quicksand, grotesk, lora, playfair, dancing].map((f) => f.variable).join(" ");
 
 /** Puts this device's remembered colours and fonts in place before the first paint. */
-const BOOT = `try{var b=JSON.parse(localStorage.getItem("22.boot")),e=document.documentElement;if(b){e.dataset.theme=b.theme;for(var k in b.vars)e.style.setProperty(k,b.vars[k])}}catch(_){}`;
+const BOOT = `try{var b=JSON.parse(localStorage.getItem("22.boot")),e=document.documentElement;if(b&&(b.theme==="light"||b.theme==="dark")){e.dataset.theme=b.theme;var v=b.vars&&typeof b.vars==="object"?b.vars:{};for(var k in v){if(/^--[a-z0-9-]{1,40}$/.test(k)&&typeof v[k]==="string"&&v[k].length<=160&&!/[;{}]|url\\s*\\(|expression/i.test(v[k]))e.style.setProperty(k,v[k])}}}catch(_){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -1,5 +1,5 @@
-const VERSION = '22-v10';
-const SHELL = ['/', '/brand/mustar-192.png', '/brand/mustar-512.png', '/brand/logo.webp'];
+const VERSION = '22-v11';
+const SHELL = ['/', '/brand/mustar-192.png', '/brand/mustar-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

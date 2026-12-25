@@ -9,6 +9,8 @@ create table if not exists public.year22 (
 alter table public.year22 enable row level security;
 
 -- Users can only see and change their own row.
+-- After the server-side save is live, run prisma/migrations/20261225234000_lock_writes so browsers can only read.
+drop policy if exists "own row read" on public.year22;
 drop policy if exists "own row" on public.year22;
 create policy "own row" on public.year22
   for all to authenticated
@@ -187,6 +189,7 @@ create table if not exists public.year22_heroes (
 alter table public.year22_heroes enable row level security;
 revoke all on public.year22_heroes from anon, authenticated;
 grant select, insert, update, delete on public.year22_heroes to authenticated, service_role;
+drop policy if exists "own hero read" on public.year22_heroes;
 drop policy if exists "own hero" on public.year22_heroes;
 create policy "own hero" on public.year22_heroes
   for all to authenticated
@@ -199,6 +202,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('heroes', 'heroes', false, 2097152, array['image/webp', 'image/jpeg'])
 on conflict (id) do update set public = false, file_size_limit = 2097152, allowed_mime_types = array['image/webp', 'image/jpeg'];
 
+drop policy if exists "own hero picture read" on storage.objects;
 drop policy if exists "own hero picture" on storage.objects;
 create policy "own hero picture" on storage.objects
   for all to authenticated

@@ -19,7 +19,7 @@ export function Landing({ onAuth, onBack }: { onAuth: (mode: AuthMode) => void; 
       <div className="landing-bg" aria-hidden="true" />
 
       <header className="relative z-10 flex items-center justify-between px-5 sm:px-10 pt-5 sm:pt-8 safe-top">
-        <Brand owner={owner} className="w-20 sm:w-24" mark="text-xl sm:text-2xl" />
+        <Brand mark="text-xl sm:text-2xl" />
         <div className="flex items-center gap-2"><ThemeToggle iconOnly className="land-ghost land-icon" /><button type="button" onClick={() => onAuth("signin")} className="land-ghost land-dash">Dashboard</button></div>
       </header>
 

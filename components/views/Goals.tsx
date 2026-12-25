@@ -1,5 +1,6 @@
 "use client";
 
+import { LIMITS } from "@/lib/limits";
 import { consistency, DAY, fromKey, goalProgress, pauseGoal, periodProgress, today, uid } from "@/lib/model";
 import type { Goal } from "@/lib/types";
 import { deleteGoal, goalForm } from "../forms";
@@ -76,14 +77,15 @@ function GoalCard({ g }: { g: Goal }) {
             onSubmit={(e) => {
               e.preventDefault();
               const input = e.currentTarget.elements.namedItem("text") as HTMLInputElement;
-              const text = input.value.trim();
+              const text = input.value.trim().slice(0, LIMITS.step);
               if (!text) return;
+              if ((g.steps?.length ?? 0) >= LIMITS.steps) { toast("That goal already has the most steps it can hold."); return; }
               inGoal((x) => { x.steps.push({ id: uid(), text, done: false }); });
               input.value = "";
               input.focus();
             }}
           >
-            <input name="text" className="input text-sm" placeholder="Add a step" required />
+            <input name="text" className="input text-sm" placeholder="Add a step" maxLength={LIMITS.step} required />
             <button className="btn btn-sm">Add</button>
           </form>
           <div className="flex gap-2 mt-4">

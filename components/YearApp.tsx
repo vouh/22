@@ -1,16 +1,15 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoData, scheduled, streak, today, toMinutes, treatInfo } from "@/lib/model";
 import { notify } from "@/lib/notify";
 import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
-import logoLg from "@/public/brand/logo-lg.webp";
 import { pickedDesign, SITE_NAME } from "@/lib/plans";
+import { People } from "./Accounts";
 import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";
-import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PaletteIcon, ResultsIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -35,10 +34,13 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   money: { title: "Million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
   design: { title: "Customize", short: "Customize", side: "Customize", Icon: PaletteIcon, Page: Design },
+  people: { title: "People", short: "People", side: "People", Icon: PeopleIcon, Page: People },
 };
 /** The owner tracks a million; everyone else tracks a target they set themselves. */
 const viewOf = (id: View, owner: boolean) => (id === "money" && !owner ? { ...VIEWS.money, title: "Financial target tracker", side: "Financial target" } : VIEWS[id]);
 const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money", "design"];
+/** Only the owner manages accounts. */
+const sideOf = (owner: boolean): View[] => (owner ? [...SIDE, "people"] : SIDE);
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
 const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
 
@@ -53,7 +55,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
     if (v === "reminders") return "schedule"; // old links
-    return v && v in VIEWS ? (v as View) : "today";
+    return v && v in VIEWS && (v !== "people" || user.owner) ? (v as View) : "today";
   });
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem("22.sidebar") === "collapsed"; } catch { return false; }
@@ -364,10 +366,10 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     <YearContext.Provider value={ctx}>
       <aside className={`dash-side ${collapsed ? "collapsed" : ""}`}>
         <div className="dash-brand">
-          <Brand owner={user.owner} className={collapsed ? "w-12" : "w-24"} mark={collapsed ? "text-2xl" : "text-xl"} iconOnly={collapsed} />
+          <Brand mark={collapsed ? "text-2xl" : "text-xl"} iconOnly={collapsed} />
         </div>
         <nav className="dash-nav">
-          {SIDE.map((id) => {
+          {sideOf(user.owner).map((id) => {
             const { Icon, side: label } = viewOf(id, user.owner);
             return (
               <button key={id} onClick={() => nav(id)} className={`dash-link ${view === id ? "active" : ""}`} aria-current={view === id ? "page" : undefined} title={collapsed ? label : undefined}>
@@ -392,7 +394,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
             <button onClick={toggleSidebar} className="dash-menu hidden lg:grid" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>
               <MenuIcon className={`w-6 h-6 transition-transform ${collapsed ? "rotate-180" : ""}`} />
             </button>
-            <span className="lg:hidden flex-none"><Brand owner={user.owner} className="w-11" mark="text-xl" iconOnly /></span>
+            <span className="lg:hidden flex-none"><Brand mark="text-xl" iconOnly /></span>
             <div className="min-w-0 flex items-baseline gap-3">
               <h1 className="font-serif text-lg sm:text-xl lg:text-[1.75rem] leading-tight truncate">{viewOf(view, user.owner).title}</h1>
               <p className="hidden 2xl:block text-sm text-muted/70 truncate">{greet}</p>
@@ -473,7 +475,7 @@ function MorePanel({ view, owner, onNav, onSignOut, onClose }: { view: View; own
           <button type="button" onClick={onClose} className="tap p-2 rounded-lg hover:bg-white/10" aria-label="Close menu"><CloseIcon className="w-5 h-5" /></button>
         </div>
         <nav className="grid gap-1">
-          {[...SIDE, "settings" as const].map((id) => {
+          {[...sideOf(owner), "settings" as const].map((id) => {
             const { side, Icon } = viewOf(id, owner);
             const Glyph = id === "settings" ? GearIcon : Icon;
             return (
@@ -496,10 +498,10 @@ function describeError(err: unknown) {
 }
 
 export function Splash() {
-  const { loaded, owner } = useLook();
+  const { loaded } = useLook();
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-night">
-      {loaded && (owner ? <Image src={logoLg} alt="22" priority className="brand-logo splash-logo w-64 sm:w-80 h-auto" /> : <span className="splash-logo"><Brand mark="text-4xl sm:text-5xl" /></span>)}
+      {loaded && <span className="splash-logo"><Brand mark="text-4xl sm:text-5xl" /></span>}
     </div>
   );
 }

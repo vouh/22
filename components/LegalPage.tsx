@@ -7,14 +7,17 @@ import { ThemeToggle } from "./Theme";
 export const LEGAL_UPDATED = "25 December 2026";
 export const Contact = () => <a href="https://spectretechltd.com/contact" target="_blank" rel="noopener">Spectre Tech contact page</a>;
 
-/** Shared layout of the Privacy Policy and the Terms of Use, in the visitor's own colour. */
+/** Shared layout of the Privacy Policy and the Terms of Use, plain, in the visitor's own colour and theme. */
 export function LegalPage({ title, intro, sections }: { title: string; intro: string; sections: [heading: string, body: ReactNode][] }) {
   return (
-    <div className="landing">
-      <div className="landing-bg" aria-hidden="true" />
+    <div className="landing legal-page">
       <header className="relative z-10 flex items-center justify-between gap-3 px-5 sm:px-10 pt-5 sm:pt-8 safe-top">
         <Link href="/" className="legal-home"><Brand mark="text-xl sm:text-2xl" /></Link>
-        <ThemeToggle iconOnly className="land-ghost land-icon" />
+        <div className="flex items-center gap-2">
+          <ThemeToggle iconOnly className="land-ghost land-icon" />
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load, so the page can read ?open */}
+          <a href="/?open=dashboard" className="land-ghost land-dash">Dashboard</a>
+        </div>
       </header>
       <main className="legal">
         <h1>{title}</h1>
