@@ -5,16 +5,10 @@ import { authMessage, newAccessCode } from "@/lib/supabase";
 import { useLook } from "./Theme";
 import { useYear } from "./YearContext";
 
-/** Small badge that shows the code when tapped. */
+/** Small badge with the person's own code. */
 export function AccessBadge() {
   const { code } = useLook();
-  const [shown, setShown] = useState(false);
-  if (!code) return null;
-  return (
-    <button type="button" onClick={() => setShown(!shown)} className="access-badge" aria-pressed={shown} aria-label={shown ? `Access code ${code.split("").join(" ")}. Hide` : "Show access code"}>
-      Code <b>{shown ? code : "••••"}</b>
-    </button>
-  );
+  return code ? <span className="access-badge">Code <b>{code}</b></span> : null;
 }
 
 export function AccessSettings() {

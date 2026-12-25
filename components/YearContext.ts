@@ -9,6 +9,7 @@ export type ModalSpec = {
   /** Return false to keep the modal open (e.g. a validation message was shown). */
   submit: (fd: FormData) => boolean | void;
   okLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
 };
 

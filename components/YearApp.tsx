@@ -12,6 +12,7 @@ import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";
 import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, UserIcon, GlobeIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
+import { NotifyPrompt } from "./NotifyPrompt";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
 import { Habits } from "./views/Habits";
@@ -164,7 +165,11 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     if (!("Notification" in window)) { if (loud) toast(/iPhone|iPad/i.test(navigator.userAgent) ? "Add Mustar Plan to your Home Screen, then turn this on from there." : "Notifications aren't supported here."); return false; }
     if (Notification.permission === "denied") { if (loud) toast("Notifications are blocked in your browser settings."); return false; }
     const asked = Notification.permission === "default";
-    if ((await Notification.requestPermission()) !== "granted") { setTick((t) => t + 1); return false; }
+    if ((await Notification.requestPermission()) !== "granted") {
+      setTick((t) => t + 1);
+      if (loud) toast("Notifications are still off. You can turn them on in Settings.");
+      return false;
+    }
     if (loud || (!pushOn() && !pushTurnedOff())) {
       try {
         await enablePush(loud || asked);
@@ -487,7 +492,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
       </nav>
 
       {more && <MorePanel view={view} owner={user.owner} onNav={nav} onVisit={(to) => void visit(to)} onSignOut={signOut} onClose={() => setMore(false)} />}
-      {checkIn && <CheckInModal onClose={() => setCheckIn(false)} />}
+      {checkIn ? <CheckInModal onClose={() => setCheckIn(false)} /> : <NotifyPrompt />}
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
   );

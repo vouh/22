@@ -34,7 +34,7 @@ export function Modal({ spec, onClose }: { spec: ModalSpec; onClose: () => void 
         </div>
         <div id="modal-body" className="space-y-3">{spec.body}</div>
         <div className="flex gap-2 pt-2">
-          <button type="button" onClick={onClose} className="btn-ghost flex-1">Cancel</button>
+          <button type="button" onClick={onClose} className="btn-ghost flex-1">{spec.cancelLabel ?? "Cancel"}</button>
           <button type="submit" className="btn flex-1" style={spec.danger ? { background: "#b42318" } : undefined}>
             {spec.okLabel ?? "Save"}
           </button>
