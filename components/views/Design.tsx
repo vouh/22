@@ -31,7 +31,7 @@ async function shrink(file: File) {
 }
 
 export function Design() {
-  const { S, user, update, toast, nav } = useYear();
+  const { S, user, update, toast } = useYear();
   const { theme, heroSrc, preview, setLook } = useLook();
   const [d, setD] = useState<DesignType>(S.design);
   const [photo, setPhoto] = useState(""); // a new image that isn't saved yet
@@ -73,10 +73,7 @@ export function Design() {
 
   return (
     <div className="max-w-5xl space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={() => nav("settings")} className="quiet-link">← Settings</button>
-        <p className="text-xs text-muted/60">This only changes your account</p>
-      </div>
+      <p className="text-sm text-muted/60">Your own colours, fonts and hero image. This only changes your account.</p>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <section className="card space-y-4">

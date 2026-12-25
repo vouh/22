@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { cleanDesign, colorsOf, designVars, NO_DESIGN, themeOf, type Design, type Theme } from "@/lib/design";
 import { MoonIcon, SunIcon } from "./icons";
 
-/** What this device remembers about whose app it is, so it opens in their look, even offline. */
+/** Whose look is showing. Kept on the device while they are signed in, so the app opens in it straight away. */
 type Look = { code: string; /** Whose wording the landing page uses. */ owner: boolean; design: Design; /** Version and data of the saved hero image. */ hero: { v: string; src: string } };
 
 type LookCtx = {

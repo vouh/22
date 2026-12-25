@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { addDays, colorOf, counts, dayList, emailsOn, fmtDate, fromKey, nextDue, ruleText, slotsOn, today, weekStart } from "@/lib/model";
-import { notifPermission } from "@/lib/notify";
+import { addDays, colorOf, counts, fmtDate, fromKey, nextDue, ruleText, slotsOn, today, weekStart } from "@/lib/model";
 import type { Habit } from "@/lib/types";
-import { alertText, deleteEntry, entryForm, habitForm, repeatForm } from "../forms";
+import { habitForm, repeatForm } from "../forms";
 import { useYear } from "../YearContext";
 
 type Kind = "daily" | "weekly" | "interval" | "monthly" | "once" | "paused" | "none";
@@ -55,33 +54,9 @@ function HabitLine({ h, week }: { h: Habit; week: string[] }) {
   );
 }
 
-function Delivery() {
-  const { S, nav, askPermission } = useYear();
-  const perm = notifPermission();
-  const emails = S.notifyEmails.length;
-  return (
-    <div className="card mt-6 grid sm:grid-cols-2 gap-4 sm:divide-x divide-[var(--line)]">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="eyebrow">Browser</p>
-          <p className="text-sm mt-1.5">{({ granted: "On", denied: "Blocked in browser settings", default: "Off", unsupported: "Not supported" } as Record<string, string>)[perm]}</p>
-        </div>
-        {perm === "default" && <button onClick={() => askPermission(true)} className="btn btn-sm">Turn on</button>}
-      </div>
-      <div className="flex items-center justify-between gap-3 sm:pl-4">
-        <div>
-          <p className="eyebrow">Email</p>
-          <p className="text-sm mt-1.5">{emails ? `${emails} ${emails === 1 ? "address" : "addresses"} · up to ${emailsOn(S, today())} emails today` : "No addresses"}</p>
-        </div>
-        <button onClick={() => nav("settings")} className="quiet-link">Manage</button>
-      </div>
-    </div>
-  );
-}
-
 export function Schedule() {
   const ctx = useYear();
-  const { S, update } = ctx;
+  const { S } = ctx;
   const now = today();
   const [start, setStart] = useState(() => weekStart(now));
   const [picked, setPicked] = useState<Kind | "all">("all");
@@ -110,10 +85,7 @@ export function Schedule() {
         <button className="btn-ghost btn-sm" onClick={() => setStart(weekStart(now))}>This week</button>
         <button className="cal-nav" onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
         <h2 className="font-serif text-lg ml-1">{fromKey(week[0]).toLocaleDateString(undefined, { month: "short", day: "numeric" })} – {fmtDate(week[6])}</h2>
-        <div className="flex gap-2 ml-auto">
-          <button onClick={() => habitForm(ctx)} className="btn btn-sm whitespace-nowrap">+ Habit</button>
-          <button onClick={() => entryForm(ctx)} className="btn-ghost btn-sm whitespace-nowrap">+ Reminder</button>
-        </div>
+        <button onClick={() => habitForm(ctx)} className="btn btn-sm whitespace-nowrap ml-auto">+ Habit</button>
       </div>
 
       {(unset.length > 0 || emptyGoals.length > 0) && (
@@ -190,38 +162,6 @@ export function Schedule() {
         </section>
       ) : (
         !unset.length && !emptyGoals.length && <div className="card empty">No habits yet. Add one to start your timetable.</div>
-      )}
-
-      <Delivery />
-
-      <h2 className="font-serif text-xl mt-10 mb-4">Reminders</h2>
-      {S.reminders.length ? (
-        <div className="grid md:grid-cols-2 gap-3">
-          {S.reminders.map((r) => {
-            const habit = S.habits.find((h) => h.id === r.habitId);
-            const title = r.title || habit?.title || "Reminder";
-            return (
-              <div key={r.id} className="card flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="cal-habit-pip" style={{ background: habit ? colorOf(S, habit) : r.color }} aria-hidden="true" />
-                <p className={`font-serif text-2xl flex-none ${r.enabled ? "text-flame" : "text-muted/40"}`}>{r.time}</p>
-                <div className="flex-1 min-w-[9rem]">
-                  <p className={`font-medium truncate ${r.enabled ? "" : "text-muted/40"}`}>{title}</p>
-                  <p className="text-xs text-muted/60 mt-0.5">
-                    {r.date ? fmtDate(r.date) : dayList(r.days)} · {alertText(r.alerts)}{habit && habit.title !== title ? ` · ${habit.title}` : ""}
-                  </p>
-                </div>
-                <button
-                  onClick={() => update((d) => { const x = d.reminders.find((y) => y.id === r.id)!; x.enabled = !x.enabled; })}
-                  className="btn-ghost btn-sm" aria-pressed={r.enabled} aria-label={`${title} alerts`}
-                >{r.enabled ? "On" : "Off"}</button>
-                <button onClick={() => entryForm(ctx, r)} className="text-muted/60 hover:text-cream w-10 h-10" aria-label={`Edit ${title}`}>✎</button>
-                <button onClick={() => deleteEntry(ctx, r)} className="text-muted/60 hover:text-red-400 w-10 h-10" aria-label={`Delete ${title}`}>✕</button>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="card empty">No extra reminders. Habits with a time already show above.</div>
       )}
     </>
   );

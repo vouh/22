@@ -322,13 +322,6 @@ export function dueAlerts(S: State, day: string, minutes: number): Alert[] {
 
 export const alertLabel = (before: number) => (before ? `In ${before} min` : "Now");
 
-/** Emails a day would send. Alerts landing on the same minute share one email. */
-export function emailsOn(S: State, k: string) {
-  const at = new Set<number>();
-  for (const s of slotsOn(S, k)) if (s.time) for (const a of s.alerts) at.add(toMinutes(s.time) - a);
-  return at.size;
-}
-
 export const goalsDueOn = (S: State, k: string) => S.goals.filter((g) => g.deadline === k);
 
 export function dayScore(S: State, k: string) {

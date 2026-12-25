@@ -30,6 +30,14 @@ export function Settings() {
       </form>
 
       <section className="card space-y-4">
+        <div>
+          <h3 className="eyebrow">Customize</h3>
+          <p className="text-sm text-muted/60 mt-1">Your own colours, fonts and hero image.</p>
+        </div>
+        <button type="button" onClick={() => nav("design")} className="btn btn-sm">Customize my app</button>
+      </section>
+
+      <section className="card space-y-4">
         <h3 className="eyebrow">Goal categories</h3>
         {S.categories.length ? (
           <ul className="flex flex-wrap gap-2">
@@ -116,14 +124,6 @@ export function Settings() {
         >{sending ? "Sending code…" : "Change password"}</button>
         <button onClick={() => { void signOut(); }} className="btn-ghost btn-sm">Sign out</button>
         </div>
-      </section>
-
-      <section className="card space-y-4">
-        <div>
-          <h3 className="eyebrow">Design</h3>
-          <p className="text-sm text-muted/60 mt-1">Your own colours, fonts and hero image.</p>
-        </div>
-        <button type="button" onClick={() => nav("design")} className="btn btn-sm">Change design</button>
       </section>
 
       <AccessSettings />

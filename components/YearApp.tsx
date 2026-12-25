@@ -9,7 +9,7 @@ import type { State, User, View } from "@/lib/types";
 import logo from "@/public/brand/logo.png";
 import logoLg from "@/public/brand/logo-lg.png";
 import { CheckInModal } from "./CheckIn";
-import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, ResultsIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PaletteIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -33,11 +33,11 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: BellIcon, Page: Schedule },
   money: { title: "Million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
-  design: { title: "Design", short: "Design", side: "Design", Icon: SettingsIcon, Page: Design },
+  design: { title: "Customize", short: "Customize", side: "Customize", Icon: PaletteIcon, Page: Design },
 };
 /** The owner tracks a million; everyone else tracks a target they set themselves. */
 const viewOf = (id: View, owner: boolean) => (id === "money" && !owner ? { ...VIEWS.money, title: "Financial target tracker", side: "Financial target" } : VIEWS[id]);
-const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money"];
+const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money", "design"];
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
 const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
 
@@ -402,13 +402,22 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
               {!notifyOn && <span className="dash-bell-dot" aria-hidden="true" />}
             </button>
             <span className="hidden sm:block w-px h-8 bg-[var(--line)]" aria-hidden="true" />
-            <button onClick={() => nav("settings")} className="dash-avatar" aria-label={`Account settings for ${user.email}`} title={`${user.email}${sync ? " · " + sync : ""}`}>
+            <button popoverTarget="profile-menu" className="dash-avatar" aria-label={`Profile menu for ${user.email}`} title={`${user.email}${sync ? " · " + sync : ""}`}>
               {/* The sidebar's Settings link is hidden below lg, so show a gear there. */}
               <GearIcon className="w-5 h-5 lg:hidden" /><span className="hidden lg:inline">{initial}</span>
             </button>
             <button onClick={signOut} className="dash-signout-btn hidden sm:inline-flex" aria-label="Sign out">
               <LogoutIcon className="w-5 h-5" /><span className="hidden xl:inline">Sign out</span>
             </button>
+            <div id="profile-menu" popover="auto" className="profile-menu" onClick={(e) => { if ((e.target as Element).closest("button")) e.currentTarget.hidePopover(); }}>
+              <p className="px-3 pt-2 pb-3 border-b border-[var(--line)] mb-1">
+                {S.profile.name && <b className="block truncate">{S.profile.name}</b>}
+                <span className="block text-xs text-muted/60 truncate">{user.email}</span>
+              </p>
+              <button onClick={() => nav("design")} className="more-link w-full"><PaletteIcon className="w-5 h-5" />Customize</button>
+              <button onClick={() => nav("settings")} className="more-link w-full"><GearIcon className="w-5 h-5" />Settings</button>
+              <button onClick={signOut} className="more-link w-full text-flame"><LogoutIcon className="w-5 h-5" />Sign out</button>
+            </div>
           </div>
         </header>
         <main className="px-4 lg:px-10 pt-6 lg:pt-8 pb-32 lg:pb-12 max-w-6xl">

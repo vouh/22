@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { configured, openAccess, sessionMsLeft, supabase } from "@/lib/supabase";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { configured, sessionMsLeft, supabase } from "@/lib/supabase";
 import type { User } from "@/lib/types";
 import { AccessGate } from "./AccessGate";
 import { AuthDialog } from "./AuthDialog";
@@ -15,9 +15,9 @@ export function Root() {
   const [user, setUser] = useState<User | null>(null);
   const [auth, setAuth] = useState<AuthMode | null>(null);
 
-  const { loaded, code, heroVersion, setLook, forget } = useLook();
+  const { loaded, code, forget } = useLook();
   const [firstTime, setFirstTime] = useState(false); // signing in with an email, before having a code
-  const checked = useRef(false);
+  const fresh = useRef(true); // a new visit, or someone was signed in
 
   const openReset = useCallback(() => setAuth("reset"), []);
 
@@ -51,16 +51,16 @@ export function Root() {
     return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };
   }, []);
 
-  // Opened signed out on a device that remembers a code: pick up design changes, or drop a replaced code.
-  useEffect(() => {
-    if (!ready || !loaded || checked.current) return;
-    checked.current = true;
-    if (user || !code) return;
-    openAccess(code, heroVersion).then(
-      ({ design, image, owner }) => setLook(image ? { design, owner, hero: { v: design.hero, src: image } } : { design, owner }),
-      (err) => { if (err?.code === "access_unknown") forget(); }, // offline or busy: keep the remembered look
-    );
-  }, [ready, loaded, user, code, heroVersion, setLook, forget]);
+  // Signed out, the site never assumes whose device this is: every visit, and every
+  // sign-out, starts at the access code page in the original look. Runs before painting.
+  useLayoutEffect(() => {
+    if (!ready || !loaded) return;
+    if (user) { fresh.current = true; return; }
+    if (!fresh.current) return;
+    fresh.current = false;
+    forget();
+    setFirstTime(false);
+  }, [ready, loaded, user, forget]);
 
   // A temporary password has to be replaced before anything else opens.
   const mode = user?.mustChange ? "first" : auth;

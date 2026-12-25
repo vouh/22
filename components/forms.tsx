@@ -271,6 +271,7 @@ export function entryForm(ctx: YearCtx, r?: Reminder, preset: { habitId?: string
         <p className="text-xs text-muted/70">With a date it happens once. Clear the date to repeat on the chosen days.</p>
         <AlertPicker alerts={r?.alerts} />
         <Field label="Colour (linked reminders use the habit's)" name="color" type="color" defaultValue={r?.color || "#ff9a1f"} />
+        {r && <button type="button" onClick={() => deleteEntry(ctx, r)} className="btn-ghost btn-sm text-red-400">Delete reminder</button>}
       </>
     ),
     submit: (fd) => {
