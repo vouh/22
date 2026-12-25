@@ -33,11 +33,11 @@ function Headline({ title, line, sub }: { title: string; line: string; sub: stri
 }
 
 /** The front page for everyone. Picking a colour repaints the page and swaps the people photos. */
-export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () => void; onSite: () => void; onDashboard: () => void }) {
+export function PublicLanding({ onCreate, onSite, onDashboard, signedIn = false }: { onCreate: () => void; onSite: () => void; onDashboard: () => void; signedIn?: boolean }) {
   const { design, theme, setLook } = useLook();
   const palette = paletteOf(design);
   const picked = PALETTES.findIndex((p) => p.name === palette);
-  const pick = (name: string) => { rememberColor(name); setLook({ design: designFor(name) }); };
+  const pick = (name: string) => { if (!signedIn) rememberColor(name); setLook({ design: designFor(name) }); };
 
   return (
     <main className="landing">
@@ -72,7 +72,7 @@ export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () 
           </fieldset>
 
           <div className="mp-actions">
-            <button type="button" onClick={onCreate} className="land-cta">Create account <ArrowIcon className="w-5 h-5" /></button>
+            <button type="button" onClick={onCreate} className="land-cta">{signedIn ? "My dashboard" : "Create account"} <ArrowIcon className="w-5 h-5" /></button>
             <button type="button" onClick={onSite} className="land-ghost land-ghost-lg">Your profile</button>
           </div>
         </div>

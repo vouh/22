@@ -104,6 +104,6 @@ export type User = {
 };
 
 /** Someone else's account, as listed on the owner's People page. */
-export type Account = { id: string; email: string; name: string; status: "new" | "active" | "suspended"; /** Added by the owner, not signed up by themselves. */ own: boolean; joined: string };
+export type Account = { id: string; email: string; name: string; suspended: boolean };
 
 export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings" | "design" | "people";

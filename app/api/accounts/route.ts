@@ -13,12 +13,10 @@ const FOREVER = "876000h"; // 100 years
 const fail = (code: string, status: number) => Response.json({ code }, { status });
 
 const toAccount = (u: User): Account => ({
-  own: !!u.app_metadata.added_by,
-  joined: u.created_at,
   id: u.id,
   email: u.email ?? "",
   name: typeof u.user_metadata.name === "string" ? u.user_metadata.name.slice(0, 40) : "",
-  status: isSuspended(u) ? "suspended" : u.app_metadata.must_change_password || !u.email_confirmed_at ? "new" : "active",
+  suspended: isSuspended(u),
 });
 
 /** Runs the handler for the owner only. */

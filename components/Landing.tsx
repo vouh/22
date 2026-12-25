@@ -11,7 +11,7 @@ import { ThemeToggle, useLook } from "./Theme";
 export type AuthMode = "signup" | "signin" | "forgot" | "reset" | "recovery" | "first";
 
 /** A person's own front page, opened with their access code. The portrait and motto are the owner's. */
-export function Landing({ onAuth, onBack }: { onAuth: (mode: AuthMode) => void; onBack: () => void }) {
+export function Landing({ onAuth, onBack, signedIn = false }: { onAuth: (mode: AuthMode) => void; onBack: () => void; signedIn?: boolean }) {
   const { heroSrc, owner, design } = useLook();
   const motto = mottoOf(design, owner);
   return (
@@ -47,7 +47,7 @@ export function Landing({ onAuth, onBack }: { onAuth: (mode: AuthMode) => void; 
               Go to my dashboard <ArrowIcon className="w-5 h-5" />
             </button>
           </div>
-          <button type="button" onClick={onBack} className="quiet-link mt-5">Not you? Back to Mustar Plan</button>
+          <button type="button" onClick={onBack} className="quiet-link mt-5">{signedIn ? "See the public site" : "Not you? Back to Mustar Plan"}</button>
         </div>
       </div>
       <SiteFooter newTab />

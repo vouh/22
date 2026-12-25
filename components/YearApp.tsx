@@ -9,7 +9,7 @@ import { pickedDesign, SITE_NAME } from "@/lib/plans";
 import { People } from "./Accounts";
 import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";
-import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, ResultsIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, UserIcon, GlobeIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -44,7 +44,11 @@ const sideOf = (owner: boolean): View[] => (owner ? [...SIDE, "people"] : SIDE);
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
 const BOTTOM: View[] = ["today", "calendar", "goals", "habits"];
 
-export function YearApp({ user, openReset }: { user: User; openReset: () => void }) {
+/** The front pages someone can look at while signed in. */
+export type Visit = "profile" | "public";
+const VISITS = [{ to: "profile", label: "My profile", Icon: UserIcon }, { to: "public", label: "Public site", Icon: GlobeIcon }] as const;
+
+export function YearApp({ user, openReset, onVisit }: { user: User; openReset: () => void; onVisit: (to: Visit) => void }) {
   const toast = useToast();
   const [S, setS] = useState<State | null>(null);
   const Sref = useRef<State | null>(null);
@@ -305,6 +309,13 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
     await authSignOut();
   }, [flush]);
 
+  /** Leaves for a front page once everything is saved, since this page closes. */
+  const visit = async (to: Visit) => {
+    await flush();
+    if (dirty.current) { toast("Your last change isn't saved yet. Try again in a moment."); return; }
+    onVisit(to);
+  };
+
   const ctx = useMemo<YearCtx>(() => ({
     S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn,
     openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset,
@@ -377,6 +388,9 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
               </button>
             );
           })}
+          {VISITS.map(({ to, label, Icon }) => (
+            <button key={to} onClick={() => void visit(to)} className="dash-link" title={collapsed ? label : undefined}><Icon /><span className="dash-label">{label}</span></button>
+          ))}
         </nav>
         <div className="dash-foot">
           <button onClick={() => nav("settings")} className={`dash-link ${view === "settings" ? "active" : ""}`} aria-current={view === "settings" ? "page" : undefined} title={collapsed ? "Settings" : undefined}>
@@ -421,6 +435,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
                 {S.profile.name && <b className="block truncate">{S.profile.name}</b>}
                 <span className="block text-xs text-muted/60 truncate">{user.email}</span>
               </p>
+              {VISITS.map(({ to, label, Icon }) => <button key={to} onClick={() => void visit(to)} className="more-link w-full"><Icon className="w-5 h-5" />{label}</button>)}
               <button onClick={() => nav("design")} className="more-link w-full"><PaletteIcon className="w-5 h-5" />Customize</button>
               <button onClick={() => nav("settings")} className="more-link w-full"><GearIcon className="w-5 h-5" />Settings</button>
               <button onClick={signOut} className="more-link w-full text-flame"><LogoutIcon className="w-5 h-5" />Sign out</button>
@@ -448,7 +463,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
         </div>
       </nav>
 
-      {more && <MorePanel view={view} owner={user.owner} onNav={nav} onSignOut={signOut} onClose={() => setMore(false)} />}
+      {more && <MorePanel view={view} owner={user.owner} onNav={nav} onVisit={(to) => void visit(to)} onSignOut={signOut} onClose={() => setMore(false)} />}
       {checkIn && <CheckInModal onClose={() => setCheckIn(false)} />}
       {modal && <Modal key={modalKey} spec={modal} onClose={() => setModal(null)} />}
     </YearContext.Provider>
@@ -456,7 +471,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
 }
 
 /** Every page in a panel from the left, for screens without the sidebar. */
-function MorePanel({ view, owner, onNav, onSignOut, onClose }: { view: View; owner: boolean; onNav: (v: View) => void; onSignOut: () => void; onClose: () => void }) {
+function MorePanel({ view, owner, onNav, onVisit, onSignOut, onClose }: { view: View; owner: boolean; onNav: (v: View) => void; onVisit: (to: Visit) => void; onSignOut: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -484,6 +499,7 @@ function MorePanel({ view, owner, onNav, onSignOut, onClose }: { view: View; own
               </button>
             );
           })}
+          {VISITS.map(({ to, label, Icon }) => <button key={to} onClick={() => { onClose(); onVisit(to); }} className="more-link"><Icon className="w-5 h-5" />{label}</button>)}
         </nav>
         <button onClick={onSignOut} className="more-link text-flame mt-auto"><LogoutIcon className="w-5 h-5" />Sign out</button>
       </div>

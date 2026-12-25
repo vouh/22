@@ -9,7 +9,7 @@ import { Landing, type AuthMode } from "./Landing";
 import { PublicLanding } from "./PublicLanding";
 import { useLook } from "./Theme";
 import { ToastProvider } from "./Toast";
-import { Splash, YearApp } from "./YearApp";
+import { Splash, YearApp, type Visit } from "./YearApp";
 
 export function Root() {
   const [ready, setReady] = useState(!configured);
@@ -17,7 +17,9 @@ export function Root() {
   // "Dashboard" on the policy pages leads here with sign-in already open.
   const [auth, setAuth] = useState<AuthMode | null>(() => (typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "dashboard" ? "signin" : null));
 
-  const { loaded, code, forget } = useLook();
+  const { loaded, code, forget, design, setLook } = useLook();
+  const [visit, setVisit] = useState<Visit | null>(null); // a front page opened while signed in
+  const mine = useRef(design); // their own look, as colours can be tried on the public page
   const [gate, setGate] = useState(false); // asking for an access code
   const fresh = useRef(true); // a new visit, or someone was signed in
 
@@ -63,14 +65,26 @@ export function Root() {
     fresh.current = false;
     forget();
     setGate(false);
+    setVisit(null);
   }, [ready, loaded, user, forget]);
+
+  const go = (to: Visit | null) => {
+    if (!visit) mine.current = design;
+    else setLook({ design: mine.current });
+    setVisit(to);
+    window.scrollTo(0, 0);
+  };
 
   // A temporary password has to be replaced before anything else opens.
   const mode = user?.mustChange ? "first" : auth;
 
   return (
     <ToastProvider>
-      {!ready || !loaded ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? <YearApp key={user.id} user={user} openReset={openReset} /> : code ? <Landing onAuth={setAuth} onBack={() => { forget(); setGate(false); }} />
+      {!ready || !loaded ? <Splash /> : user && mode !== "recovery" && mode !== "first" ? (
+        visit === "profile" ? <Landing onAuth={() => go(null)} onBack={() => go("public")} signedIn />
+          : visit === "public" ? <PublicLanding onCreate={() => go(null)} onSite={() => go("profile")} onDashboard={() => go(null)} signedIn />
+          : <YearApp key={user.id} user={user} openReset={openReset} onVisit={go} />
+      ) : code ? <Landing onAuth={setAuth} onBack={() => { forget(); setGate(false); }} />
         : gate ? <AccessGate onBack={() => setGate(false)} onEmail={() => { setGate(false); setAuth("signin"); }} />
         : <PublicLanding onCreate={() => setAuth("signup")} onSite={() => setGate(true)} onDashboard={() => setAuth("signin")} />}
       {ready && mode && (
