@@ -1,5 +1,5 @@
-const VERSION = '22-v12';
-const SHELL = ['/', '/brand/icon-192.png', '/brand/icon-512.png'];
+const VERSION = '22-v13';
+const SHELL = ['/', '/brand/m-192.png', '/brand/m-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -37,7 +37,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data.json(); } catch {}
   e.waitUntil(self.registration.showNotification(d.title || 'Mustar Plan', {
     body: d.body || '', tag: d.tag || 'mustar', renotify: true, vibrate: [200, 100, 200],
-    icon: '/brand/icon-192.png', badge: '/brand/icon-badge.png',
+    icon: '/brand/m-192.png', badge: '/brand/icon-badge.png',
     data: { habit: d.habit, view: d.view }, actions: d.habit ? [{ action: 'done', title: '✓ Done' }] : [],
   }));
 });

@@ -12,9 +12,9 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#001242",
     theme_color: "#001242",
     icons: [
-      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/m-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/m-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/m-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
       { name: "Today's habits", url: "/?view=today" },

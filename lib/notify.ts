@@ -9,7 +9,7 @@ export async function notify(
   actions: { action: string; title: string }[] = []
 ) {
   if (notifPermission() !== "granted") return;
-  const opts = { body, tag, data, icon: "/brand/icon-192.png", badge: "/brand/icon-badge.png", renotify: true, vibrate: [200, 100, 200], actions };
+  const opts = { body, tag, data, icon: "/brand/m-192.png", badge: "/brand/icon-badge.png", renotify: true, vibrate: [200, 100, 200], actions };
   const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
   if (reg) reg.showNotification(title, opts);
   else new Notification(title, { body, tag, icon: opts.icon });

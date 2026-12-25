@@ -1,6 +1,6 @@
 "use client";
 
-import { STAR } from "./Brand";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 type InstallChoiceEvent = Event & {
@@ -81,7 +81,7 @@ export function InstallPrompt() {
   return (
     <aside className="install-prompt" role="dialog" aria-labelledby="install-title" aria-describedby="install-description">
       <button type="button" className="install-close" onClick={snooze} aria-label="Close">×</button>
-      <div className="install-mark" aria-hidden="true"><svg viewBox="0 -5 100 100" width="28" height="28" fill="currentColor"><path d={STAR} /></svg></div>
+      <Image className="install-mark" src="/brand/m-192.png" alt="" width={48} height={48} />
       <div className="install-copy">
         <h2 id="install-title">Install Mustar Plan</h2>
         <p id="install-description">Keep your goals and daily plan one tap away.</p>

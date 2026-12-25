@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Dancing_Script, Fraunces, Inter, Lora, Michroma, Nunito, Playfair_Display, Plus_Jakarta_Sans, Poppins, Quicksand, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/Theme";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { UpdatePrompt } from "@/components/UpdatePrompt";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Mustar Plan", applicationName: "Mustar Plan",
   description: "Your goals, daily habits and money in one place, in your own colours.",
-  icons: { icon: [{ url: "/brand/icon-32.png", sizes: "32x32" }, { url: "/brand/icon-192.png", sizes: "192x192" }], apple: "/brand/icon-apple.png" },
+  icons: { icon: [{ url: "/brand/m-32.png", sizes: "32x32" }, { url: "/brand/m-192.png", sizes: "192x192" }], apple: "/brand/m-apple.png" },
   appleWebApp: { capable: true, title: "Mustar Plan" },
 };
 
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={fonts} suppressHydrationWarning>
       <body className="bg-night text-cream font-sans antialiased">
         <script dangerouslySetInnerHTML={{ __html: BOOT }} />
-        <ThemeProvider><InstallPrompt />{children}</ThemeProvider>
+        <ThemeProvider><InstallPrompt /><UpdatePrompt />{children}</ThemeProvider>
       </body>
     </html>
   );
