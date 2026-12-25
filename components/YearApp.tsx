@@ -332,7 +332,7 @@ export function YearApp({ user, openReset }: { user: User; openReset: () => void
   }, [user, setLook, toast]);
 
   useEffect(() => {
-    document.title = `${viewOf(view, user.owner).title} · ${user.owner ? "22" : SITE_NAME}`;
+    document.title = `${viewOf(view, user.owner).title} · ${SITE_NAME}`;
     return () => { document.title = SITE_NAME; };
   }, [view, user.owner]);
 

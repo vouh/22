@@ -583,7 +583,7 @@ html[data-theme="light"] .splash-logo { animation-name: breathe-light; }
 .mp-hero img { display: block; width: 100%; height: auto; aspect-ratio: 1672 / 941; object-fit: contain; object-position: center; }
 .mp-hero.compact { width: min(100%, 28rem); }
 .mp-hero.cutout {
-  width: min(100%, 42rem); min-height: 32rem; overflow: visible;
+  width: min(100%, 42rem); min-height: 0; overflow: visible;
   border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
 .mp-hero.cutout::before {
@@ -602,11 +602,14 @@ html[data-theme="light"] .splash-logo { animation-name: breathe-light; }
   position: relative; z-index: 1; width: 118%; max-width: none; margin-left: -4%;
   aspect-ratio: auto; object-fit: contain; filter: drop-shadow(0 24px 28px rgba(0, 0, 0, .28));
 }
-.mp-hero.cutout.wide { width: min(100%, 46rem); }
-.mp-hero.cutout.wide::before { width: min(58%, 26rem); right: 18%; bottom: 6%; }
-.mp-hero.cutout.wide::after { width: min(70%, 31rem); right: 12%; bottom: 0; }
+.mp-hero.cutout.wide { width: min(100%, 46rem); min-height: 0; }
+.mp-hero.cutout.wide::before {
+  width: min(46%, 18rem); right: 22%; bottom: 8%;
+  background: color-mix(in srgb, var(--flame) 82%, transparent);
+}
+.mp-hero.cutout.wide::after { width: min(56%, 22rem); right: 17%; bottom: 2%; }
 .mp-hero.cutout.wide img { width: 100%; margin-left: 0; }
-.mp-hero.compact.cutout { width: min(100%, 30rem); min-height: 22rem; }
+.mp-hero.compact.cutout { width: min(100%, 30rem); min-height: 0; }
 .mp-hero.compact.cutout img { width: 112%; margin-left: 0; }
 @keyframes mp-hero-swap {
   from { opacity: 0; transform: rotate(-12deg) scale(.72) translateY(36px); filter: blur(12px) saturate(1.8); }
@@ -633,9 +636,9 @@ body:has(.landing, .gate) .install-prompt { display: none; } /* offered after si
 }
 @media (max-width: 1023px) {
   .mp-hero, .mp-hero.compact { width: min(100%, 36rem); }
-  .mp-hero.cutout, .mp-hero.compact.cutout { width: min(100%, 28rem); min-height: 24rem; }
+  .mp-hero.cutout, .mp-hero.compact.cutout { width: min(100%, 28rem); min-height: 0; }
   .mp-hero.cutout img { width: 108%; margin-left: 0; }
-  .mp-hero.cutout.wide, .mp-hero.compact.cutout.wide { width: min(100%, 36rem); min-height: 16rem; }
+  .mp-hero.cutout.wide, .mp-hero.compact.cutout.wide { width: min(100%, 36rem); min-height: 0; }
   .mp-hero.cutout.wide img { width: 100%; }
 }
 
@@ -672,3 +675,34 @@ body:has(.landing, .gate) .install-prompt { display: none; } /* offered after si
 }
 @media (max-width: 359px) { .landing .mp-mark { font-size: 1.15rem; } .land-dash { padding-inline: .8rem; } }
 @keyframes mp-shine { from { opacity: 0; transform: rotate(-90deg) scale(.2); } }
+
+/* Public headline: letters fly in and bounce whenever the colour changes */
+.landing .mp-title { animation: none; font-size: clamp(2.1rem, 11vw, 4.6rem); line-height: 1; }
+.mp-line { display: block; white-space: nowrap; }
+.mp-line > span { display: inline-block; animation: mp-letter .95s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 28ms); }
+.mp-line.sun > span { /* the gradient runs across the whole line, one slice per letter */
+  animation-delay: calc(180ms + var(--i) * 28ms); font-style: italic; padding: .06em .1em .14em .04em; margin: -.06em -.1em -.14em -.04em;
+  background: linear-gradient(95deg, var(--sun-1), var(--sun-2) 50%, var(--sun-3)) calc(var(--i) / (var(--n) - 1) * 100%) 0 / calc(var(--n) * 100%) 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.mp-sub { margin-top: 1rem; max-width: 34rem; min-height: 3.25em; font-size: 1.125rem; line-height: 1.625; color: color-mix(in srgb, var(--land-text, var(--cream)) 78%, transparent); animation: mp-sub .7s .4s cubic-bezier(.2, 1.3, .4, 1) both; }
+@media (min-width: 1024px) { .landing .mp-title { font-size: clamp(3.2rem, 5.1vw, 4.9rem); } .mp-sub { margin-top: 1.5rem; font-size: 1.25rem; } }
+@keyframes mp-letter {
+  0% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(.2); }
+  45% { opacity: 1; transform: translateY(-.28em) rotate(-9deg) scale(1.22); }
+  65% { transform: translateY(.12em) rotate(5deg) scale(.92); }
+  82% { transform: translateY(-.05em) rotate(-2deg) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mp-sub { from { opacity: 0; transform: translateY(1.2rem) scale(.96); } }
+
+/* Colour circles: a wave spreads from the one picked, then a small wave keeps rolling along them.
+   Only the dot inside each button moves, so the tap area stays still. */
+.mp-swatch i { animation: mp-splash .85s calc(var(--far) * 65ms) both, mp-wave 3.6s calc(1.5s + var(--i) * 110ms) ease-in-out infinite; }
+@keyframes mp-splash {
+  0%, 100% { transform: none; }
+  30% { transform: translateY(-15px) scale(1.18); }
+  55% { transform: translateY(5px) scale(.88, .94); }
+  78% { transform: translateY(-4px) scale(1.05); }
+}
+@keyframes mp-wave { 0%, 36%, 100% { transform: none; } 12% { transform: translateY(-7px); } 24% { transform: translateY(2px); } }

@@ -25,7 +25,7 @@ const BOOT = `try{var b=JSON.parse(localStorage.getItem("22.boot")),e=document.d
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Mustar Plan",
+  title: "Mustar Plan", applicationName: "Mustar Plan",
   description: "Your goals, daily habits and money in one place, in your own colours.",
   icons: { icon: [{ url: "/brand/mustar-32.png", sizes: "32x32" }, { url: "/brand/mustar-192.png", sizes: "192x192" }], apple: "/brand/mustar-apple.png" },
   appleWebApp: { capable: true, title: "Mustar Plan" },
