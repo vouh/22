@@ -5,6 +5,7 @@ import { paletteOf } from "@/lib/plans";
 import { Brand } from "./Brand";
 import { ArrowIcon } from "./icons";
 import { PeopleCollage } from "./PeopleCollage";
+import { SiteFooter } from "./SiteFooter";
 import { ThemeToggle, useLook } from "./Theme";
 
 export type AuthMode = "signup" | "signin" | "forgot" | "reset" | "recovery" | "first";
@@ -49,6 +50,7 @@ export function Landing({ onAuth, onBack }: { onAuth: (mode: AuthMode) => void; 
           <button type="button" onClick={onBack} className="quiet-link mt-5">Not you? Back to Mustar Plan</button>
         </div>
       </div>
+      <SiteFooter newTab />
     </section>
   );
 }

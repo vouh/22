@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authMessage, openAccess, sendAccessCode } from "@/lib/supabase";
 import { Brand } from "./Brand";
+import { SiteFooter } from "./SiteFooter";
 import { useLook } from "./Theme";
 
 const LEN = 4;
@@ -39,8 +40,8 @@ export function AccessGate({ onBack, onEmail }: { onBack: () => void; onEmail: (
   }
 
   return (
-    <main className="gate min-h-dvh grid place-items-center p-4">
-      <div className="w-full max-w-[22rem] text-center">
+    <main className="gate min-h-dvh grid grid-rows-[1fr_auto] place-items-center pt-10">
+      <div className="w-full max-w-[24rem] px-4 pb-8 text-center">
         <Brand mark="text-3xl" />
         {forgot ? (
           <form
@@ -77,6 +78,7 @@ export function AccessGate({ onBack, onEmail }: { onBack: () => void; onEmail: (
           </div>
         )}
       </div>
+      <SiteFooter newTab />
     </main>
   );
 }

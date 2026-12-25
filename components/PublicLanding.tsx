@@ -5,6 +5,7 @@ import { designFor, paletteOf, PLANS, rememberColor } from "@/lib/plans";
 import { Brand, STAR } from "./Brand";
 import { ArrowIcon } from "./icons";
 import { PeopleCollage } from "./PeopleCollage";
+import { SiteFooter } from "./SiteFooter";
 import { ThemeToggle, useLook } from "./Theme";
 
 /** Where each colour sits on the logo's arch (used on phones), from left to right. */
@@ -78,6 +79,7 @@ export function PublicLanding({ onCreate, onSite, onDashboard }: { onCreate: () 
 
         <PeopleCollage key={palette} palette={palette} />
       </div>
+      <SiteFooter />
     </main>
   );
 }

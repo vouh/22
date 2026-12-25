@@ -706,3 +706,80 @@ body:has(.landing, .gate) .install-prompt { display: none; } /* offered after si
   78% { transform: translateY(-4px) scale(1.05); }
 }
 @keyframes mp-wave { 0%, 36%, 100% { transform: none; } 12% { transform: translateY(-7px); } 24% { transform: translateY(2px); } }
+
+/* Footer of the public pages: one row with the maker in the centre; on phones the maker sits above the rest */
+.site-foot {
+  position: relative; z-index: 1; display: grid; grid-template: "by by" "name nav" / auto auto; justify-content: space-between; align-items: center; gap: .35rem .6rem; width: 100%;
+  padding: 1.25rem clamp(12px, 3vw, 40px) max(1.25rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
+  font-size: 10px; line-height: 1.4; color: color-mix(in srgb, var(--cream) 70%, transparent);
+}
+.site-foot-name { grid-area: name; white-space: nowrap; }
+.site-foot .mp-mark, .landing .site-foot .mp-mark { margin: 0 .3em; font-size: 10px; }
+.site-foot-wide { display: none; }
+.site-foot-by { grid-area: by; text-align: center; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.site-foot a { display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; }
+.site-foot-by a { min-height: 28px; gap: .4em; font-weight: 800; color: var(--flame); text-shadow: 0 0 14px color-mix(in srgb, var(--flame) 65%, transparent); transition: text-shadow .2s; }
+.site-foot-by a:hover { text-shadow: 0 0 22px var(--flame); }
+.site-foot nav { grid-area: nav; display: flex; justify-content: flex-end; gap: .9rem; white-space: nowrap; }
+.site-foot nav a:hover { color: var(--flame); }
+html[data-theme="light"] .site-foot-by a { color: color-mix(in srgb, var(--flame) 86%, var(--cream)); text-shadow: none; }
+@media (min-width: 600px) { .site-foot { grid-template: "name by nav" / 1fr auto 1fr; } }
+@media (min-width: 860px) {
+  .site-foot { font-size: 12px; }
+  .site-foot .mp-mark, .landing .site-foot .mp-mark { font-size: 12px; }
+  .site-foot-wide { display: inline; white-space: pre; }
+  .site-foot-by { letter-spacing: .12em; }
+  .site-foot nav { gap: 1.25rem; }
+}
+
+/* A faulty neon sign. Each layer runs for a different, unrelated time, so together they never settle into a
+   rhythm. Dips are short, and the name stays readable between them. */
+.neon { display: inline-block; animation: neon-power 7.3s linear infinite, neon-glow 4.7s linear infinite, neon-jolt 11.9s steps(1) infinite; }
+.neon i { font-style: normal; animation: neon-loose 5.3s linear infinite; }
+.neon i + i { animation-duration: 8.9s; animation-delay: -3.1s; }
+@keyframes neon-power {
+  0%, 11%, 12.4%, 37%, 38.2%, 39.6%, 71%, 72.8%, 100% { opacity: 1; }
+  11.6%, 11.9% { opacity: .35; }
+  37.5%, 37.8% { opacity: .2; }
+  38.9%, 39.2% { opacity: .55; }
+  71.5%, 72.3% { opacity: .25; }
+}
+@keyframes neon-loose {
+  0%, 22%, 24.5%, 58%, 63%, 100% { opacity: 1; }
+  22.6%, 23.8% { opacity: .15; }
+  58.7%, 60% { opacity: .3; }
+  60.8% { opacity: .8; }
+  61.6%, 62.3% { opacity: .1; }
+}
+@keyframes neon-glow {
+  0%, 29%, 33%, 66%, 100% { text-shadow: 0 0 5px color-mix(in srgb, var(--flame) 70%, transparent), 0 0 16px var(--flame); }
+  30%, 32% { text-shadow: 0 0 2px color-mix(in srgb, var(--flame) 30%, transparent); }
+  69% { text-shadow: 0 0 8px var(--flame), 0 0 26px var(--flame), 0 0 44px var(--flame); }
+  74% { text-shadow: 0 0 3px color-mix(in srgb, var(--flame) 45%, transparent); }
+}
+@keyframes neon-jolt {
+  0%, 100% { transform: none; }
+  43% { transform: translateX(-2px) skewX(-14deg); }
+  43.7% { transform: translateX(2px) skewX(9deg); }
+  44.3% { transform: none; }
+  83% { transform: translate(1px, -1px) skewX(18deg); }
+  83.8% { transform: none; }
+}
+.site-foot-by a { animation: neon-power 12.7s -5.2s linear infinite reverse; } /* a second fault, out of step with the first */
+@media (prefers-reduced-motion: reduce) { .neon, .neon i, .site-foot-by a { animation: none; } }
+
+/* Privacy Policy and Terms of Use */
+.legal { position: relative; z-index: 1; max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 1rem; font-size: 16px; line-height: 1.7; }
+.legal h1 { font-size: clamp(2.2rem, 9vw, 3.4rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
+.legal h2 { margin: 2.25rem 0 .6rem; font-size: 1.3rem; font-weight: 800; color: var(--flame); }
+.legal p + p, .legal p + ul, .legal ul + p { margin-top: .8rem; }
+.legal ul { display: grid; gap: .55rem; padding-left: 1.2rem; list-style: disc; }
+.legal li::marker { color: var(--flame); }
+.legal section { color: color-mix(in srgb, var(--cream) 86%, transparent); }
+.legal section b { color: var(--cream); }
+.legal section a, .auth-legal a { color: var(--flame); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.legal-date { margin-top: .75rem; font-size: 14px; color: color-mix(in srgb, var(--cream) 70%, transparent); }
+.legal-intro { margin-top: 1.25rem; font-size: 18px; }
+.legal > .land-ghost { display: inline-flex; align-items: center; margin-top: 2.5rem; }
+.legal-home { display: inline-flex; align-items: center; min-height: 44px; }
+.auth-legal { margin-top: .85rem; text-align: center; font-size: 13px; line-height: 1.5; color: color-mix(in srgb, var(--cream) 72%, transparent); }

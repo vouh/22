@@ -241,6 +241,9 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
         {error && <p className="mt-3 text-xs font-semibold text-red-400 bg-red-500/10 rounded-lg px-3 py-2" role="alert">{error}</p>}
 
         <button className="btn w-full mt-4 py-2.5" disabled={busy}>{busy ? copy.busy : copy.button}</button>
+        {mode === "signup" && (
+          <p className="auth-legal">By creating an account, you agree to our <a href="/terms" target="_blank">Terms of Use</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</p>
+        )}
 
         {mode === "reset" && (
           <p className="mt-4 text-center text-xs text-muted/70">
