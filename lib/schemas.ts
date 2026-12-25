@@ -13,7 +13,13 @@ const color = z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/), z.literal("")]);
 const dayFlags = z.record(day, z.boolean()).refine((v) => Object.keys(v).length <= 5000);
 
 export const emailSchema = z.string().trim().toLowerCase().max(LIMITS.email).regex(/^\S+@\S+\.\S+$/);
-export const passwordSchema = z.string().min(LIMITS.passwordMin).max(LIMITS.passwordMax);
+export const PASSWORD_RULE = "Use 6 to 72 characters, with a capital letter, a number and a special character.";
+export const passwordSchema = z.string()
+  .min(LIMITS.passwordMin)
+  .max(LIMITS.passwordMax)
+  .regex(/[A-Z]/)
+  .regex(/[0-9]/)
+  .regex(/[^A-Za-z0-9]/);
 export const nameSchema = trimmed(LIMITS.name).min(1);
 export const accessSchema = z.string().trim().regex(/^\d{4}$/);
 export const otpSchema = z.string().trim().regex(/^\d{6,12}$/);
@@ -23,6 +29,11 @@ export const signupSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   accepted: z.literal(true),
+  token: z.string().trim().regex(/^[a-f0-9]{64}$/),
+});
+export const signupCheckSchema = z.object({
+  email: emailSchema,
+  code: otpSchema,
 });
 
 export const signInSchema = z.object({

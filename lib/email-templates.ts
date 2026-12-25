@@ -48,18 +48,19 @@ function layout({ preheader, eyebrow, body }: { preheader: string; eyebrow: stri
 </body></html>`;
 }
 
-export function codeEmail(otp: string, kind: "signin" | "reset" = "signin") {
+export function codeEmail(otp: string, kind: "signin" | "reset" | "signup" = "signin") {
   const reset = kind === "reset";
-  const name = reset ? "password reset code" : "sign-in code";
-  const ignore = `If you didn't ${reset ? "ask to reset your password" : "try to sign in"}, you can ignore this email`;
+  const signup = kind === "signup";
+  const name = signup ? "email confirmation code" : reset ? "password reset code" : "sign-in code";
+  const ignore = `If you didn't ${signup ? "ask to create an account" : reset ? "ask to reset your password" : "try to sign in"}, you can ignore this email`;
   const body = `
       ${heading(`Your ${name}`)}
-      ${lead(`Enter this code in ${SITE_NAME} to ${reset ? "choose a new password" : "finish signing in"}.`)}
+      ${lead(`Enter this code in ${SITE_NAME} to ${signup ? "confirm your email" : reset ? "choose a new password" : "finish signing in"}.`)}
       ${codeBox(otp)}
       ${note(`It expires in ${CODE_TTL_MIN} minutes. ${ignore}; your account is safe.`)}`;
   return {
     subject: `${otp} is your ${SITE_NAME} ${name}`,
-    html: layout({ preheader: `Your code is ${otp}. It expires in ${CODE_TTL_MIN} minutes.`, eyebrow: reset ? "Password" : "Sign in", body }),
+    html: layout({ preheader: `Your code is ${otp}. It expires in ${CODE_TTL_MIN} minutes.`, eyebrow: signup ? "Confirm email" : reset ? "Password" : "Sign in", body }),
     text: `Your ${SITE_NAME} ${name}: ${otp}\n\nIt expires in ${CODE_TTL_MIN} minutes. ${ignore}.`,
   };
 }

@@ -43,8 +43,15 @@ export async function sendCode(who: { access: string } | { email: string }, pass
   return res.json();
 }
 
-/** Creates the person's own account; signing in with an emailed code comes next. */
-export const signUp = (a: { name: string; email: string; password: string; accepted: boolean }) => post<{ ok: true }>("/api/auth/signup", a);
+export const startSignup = (email: string) => post<{ ok: true; length: number }>("/api/auth/signup/start", { email });
+export const checkSignup = (email: string, code: string) => post<{ token: string }>("/api/auth/signup/check", { email, code });
+
+/** Creates the account after the email code was checked, then starts the session. */
+export async function signUp(a: { name: string; email: string; password: string; accepted: boolean; token: string }) {
+  await post<{ ok: true }>("/api/auth/signup", a);
+  const { error } = await client().auth.signInWithPassword({ email: a.email, password: a.password });
+  if (error) throw error;
+}
 
 /** Step 3: the code starts the real session. */
 export const verifyCode = async (email: string, token: string) => {
@@ -151,7 +158,7 @@ export function authMessage(err: unknown) {
       user_already_exists: "That email already has an account. Sign in instead.",
       email_exists: "That email already has an account. Sign in instead.",
       terms_required: "Tick the box to accept the Terms of Use and Privacy Policy.",
-      weak_password: "Use 6 to 72 characters for your password.",
+      weak_password: "Use 6 to 72 characters, with a capital letter, a number and a special character.",
       validation_failed: "Check the details and try again.",
       bad_request: "That request was blocked. Refresh the page and try again.",
       email_address_invalid: "That email address doesn't look right.",
@@ -168,6 +175,7 @@ export function authMessage(err: unknown) {
       accounts_not_ready: "Accounts aren't set up in the database yet. Run supabase/schema.sql in Supabase first.",
       accounts_failed: "That didn't work. Try again in a moment.",
       otp_expired: "That code is wrong or has expired. Send a new one.",
+      email_unverified: "Verify your email first, then create the account.",
       otp_disabled: "Email codes are turned off in Supabase Auth settings.",
       code_send_failed: "Couldn't send the code email. Try again in a moment.",
       not_configured: "Sign-in isn't set up yet: add the Supabase keys to .env.local.",

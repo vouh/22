@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/limits";
-import { emailSchema, nameSchema, otpSchema, passwordSchema } from "@/lib/schemas";
-import { authMessage, configured, sendCode, sendResetCode, signUp, updatePassword, verifyCode, verifyResetCode } from "@/lib/supabase";
-import { Brand } from "./Brand";
+import { emailSchema, nameSchema, otpSchema, PASSWORD_RULE, passwordSchema } from "@/lib/schemas";
+import { authMessage, checkSignup, configured, sendCode, sendResetCode, signUp, startSignup, updatePassword, verifyCode, verifyResetCode } from "@/lib/supabase";
 import { CloseIcon } from "./icons";
 import type { AuthMode } from "./Landing";
 import { useToast } from "./Toast";
@@ -13,7 +12,7 @@ const DEFAULT_CODE_LEN = 6;
 const RESEND_WAIT = 30; // seconds before "Send a new code" unlocks
 
 const COPY: Record<AuthMode, { title: string; hint?: string; button: string; busy: string }> = {
-  signup: { title: "Create your account", hint: "We'll email you a code to finish.", button: "Create account", busy: "Creating…" },
+  signup: { title: "Create your account", button: "Send code", busy: "Sending…" },
   signin: { title: "Sign in", button: "Sign in", busy: "Signing in…" },
   forgot: { title: "Reset password", hint: "We'll email you a code to set a new one.", button: "Send code", busy: "Sending…" },
   reset: { title: "New password", button: "Save password", busy: "Saving…" },
@@ -29,6 +28,9 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [agreed, setAgreed] = useState(false); // to the terms, when signing up
+  const [askTerms, setAskTerms] = useState(false); // shown after Create account, so the card stays short until then
+  const [signupStep, setSignupStep] = useState<"email" | "details">("email");
+  const [signupToken, setSignupToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [codeFor, setCodeFor] = useState(""); // email a sign-in code was sent to
@@ -42,16 +44,18 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   const emailRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
   const agreeRef = useRef<HTMLInputElement>(null);
-  const hasEmail = mode === "signup" || mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
+  const hasEmail = (mode === "signup" && signupStep === "email") || mode === "forgot" || (mode === "signin" && !access); // an access code already says who is signing in
   const hasPassword = mode !== "forgot";
   const needsConfirm = mode === "reset" || mode === "recovery" || mode === "first";
   const copy = COPY[mode];
 
   useEffect(() => {
-    (codeFor || mode === "reset" ? codeRef : mode === "signup" ? nameRef : hasEmail ? emailRef : pwRef).current?.focus();
-  }, [hasEmail, mode, codeFor]);
+    (codeFor || mode === "reset" ? codeRef : mode === "signup" && signupStep === "details" ? nameRef : hasEmail ? emailRef : pwRef).current?.focus();
+  }, [hasEmail, mode, codeFor, signupStep]);
 
-  const switchMode = (m: AuthMode) => { setError(""); setCodeFor(""); setCode(""); pending.current = ""; onMode(m); };
+  useEffect(() => { if (askTerms) agreeRef.current?.focus(); }, [askTerms]);
+
+  const switchMode = (m: AuthMode) => { setError(""); setCodeFor(""); setCode(""); setAskTerms(false); setAgreed(false); setSignupStep("email"); setSignupToken(""); pending.current = ""; onMode(m); };
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -63,7 +67,18 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
     if (!otpSchema.safeParse(token).success || token.length !== CODE_LEN) return setError(`Enter the ${CODE_LEN}-digit code from the email.`);
     setBusy(true);
     setError("");
-    try { await verifyCode(codeFor, token); }
+    try {
+      if (mode === "signup") {
+        const checked = await checkSignup(codeFor, token);
+        setSignupToken(checked.token);
+        setCodeFor("");
+        setCode("");
+        setSignupStep("details");
+        setBusy(false);
+        return;
+      }
+      await verifyCode(codeFor, token);
+    }
     catch (err) { setError(authMessage(err)); setCode(""); setBusy(false); codeRef.current?.focus(); }
   }
 
@@ -77,7 +92,10 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   async function resend() {
     setBusy(true);
     setError("");
-    try { setCodeLen((await sendCode(access ? { access } : { email: codeFor }, pending.current)).length); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus(); }
+    try {
+      const sent = mode === "signup" ? await startSignup(codeFor) : await sendCode(access ? { access } : { email: codeFor }, pending.current);
+      setCodeLen(sent.length); setCode(""); setWait(RESEND_WAIT); toast(`New code sent to ${codeFor}`); codeRef.current?.focus();
+    }
     catch (err) { setError(authMessage(err)); }
     finally { setBusy(false); }
   }
@@ -99,22 +117,42 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
+    if (mode === "signup" && signupStep === "email") {
+      if (!emailSchema.safeParse(clean).success) return setError("Enter a valid email address.");
+      setBusy(true);
+      setError("");
+      try {
+        const sent = await startSignup(clean);
+        setCodeLen(sent.length);
+        setCode("");
+        setWait(RESEND_WAIT);
+        setCodeFor(clean.toLowerCase());
+      } catch (err) { setError(authMessage(err)); }
+      finally { setBusy(false); }
+      return;
+    }
     if (mode === "signup" && !nameSchema.safeParse(name).success) return setError("Enter your name, up to 40 characters.");
     if (hasEmail && !emailSchema.safeParse(clean).success) return setError("Enter a valid email address.");
     if (mode === "reset" && !otpSchema.safeParse(code).success) return setError("Enter the code from the email.");
     if (hasPassword && !password) return setError("Enter your password.");
-    if (hasPassword && password.length > LIMITS.passwordMax) return setError("Use 6 to 72 characters for your password.");
-    if ((mode === "signup" || needsConfirm) && !passwordSchema.safeParse(password).success) return setError("Use 6 to 72 characters for your password.");
-    if (mode === "signup" && !agreed) { agreeRef.current?.focus(); return setError("Tick the box to accept the Terms of Use and Privacy Policy."); }
+    if (hasPassword && password.length > LIMITS.passwordMax) return setError(PASSWORD_RULE);
+    if ((mode === "signup" || needsConfirm) && !passwordSchema.safeParse(password).success) return setError(PASSWORD_RULE);
+    if (mode === "signup" && !agreed) {
+      if (!askTerms) { setAskTerms(true); setError(""); return; }
+      agreeRef.current?.focus();
+      return setError("Tick the box to accept the Terms of Use and Privacy Policy.");
+    }
     if (needsConfirm && password !== confirm) return setError("The two passwords don't match.");
     setBusy(true);
     setError("");
     try {
       if (mode === "signup") {
-        await signUp({ name: name.trim(), email: clean, password, accepted: agreed });
-        onMode("signin"); // the account exists now, so if the code can't be sent they can just sign in
+        await signUp({ name: name.trim(), email: clean.toLowerCase(), password, accepted: agreed, token: signupToken });
+        toast("Account created.");
+        onDone();
+        return;
       }
-      if (mode === "signin" || mode === "signup") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
+      if (mode === "signin") { const sent = await sendCode(access ? { access } : { email: clean }, password); setCodeLen(sent.length); pending.current = password; setCode(""); setWait(RESEND_WAIT); setCodeFor(sent.email); }
       else if (mode === "forgot") { await sendResetCode(clean); switchMode("reset"); setPassword(""); setWait(RESEND_WAIT); }
       // Once the code is accepted Root switches to "recovery", so a rejected password can be retried without it.
       else if (mode === "reset") { await verifyResetCode(clean, code); await updatePassword(password); toast("Password updated. You're in."); onDone(); }
@@ -164,7 +202,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
         </label>
 
         {error && <p className="mt-3 text-xs font-semibold text-red-400 bg-red-500/10 rounded-lg px-3 py-2 text-center" role="alert">{error}</p>}
-        <button className="btn w-full mt-5 py-2.5" disabled={busy || code.length !== CODE_LEN}>{busy ? "Checking…" : "Verify & sign in"}</button>
+        <button className="btn w-full mt-5 py-2.5" disabled={busy || code.length !== CODE_LEN}>{busy ? "Checking…" : mode === "signup" ? "Verify email" : "Verify & sign in"}</button>
 
         <p className="mt-4 text-center text-xs text-muted/70">
           Didn&apos;t get it?{" "}
@@ -173,7 +211,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
             : <button type="button" onClick={resend} disabled={busy} className="quiet-link !text-xs">Send a new code</button>}
         </p>
         <div className="mt-4 pt-4 border-t border-white/10 text-center">
-          <button type="button" onClick={() => switchMode("signin")} className="text-xs font-semibold text-muted/70 hover:text-flame">← Back</button>
+          <button type="button" onClick={() => { if (mode === "signup") { setCodeFor(""); setCode(""); setError(""); } else switchMode("signin"); }} className="text-xs font-semibold text-muted/70 hover:text-flame">← Back</button>
         </div>
       </form>
     </section>
@@ -184,14 +222,15 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
       className="auth-sheet fixed inset-0 z-40 grid place-items-center p-4 bg-black/70 backdrop-blur-md"
       onClick={(e) => { if (e.target === e.currentTarget && mode !== "first") onClose(); }}
     >
-      <form onSubmit={submit} className="relative w-full max-w-[20rem] bg-panel border border-white/10 rounded-2xl shadow-2xl shadow-black/40 px-6 pt-6 pb-5" noValidate>
+      <form onSubmit={submit} className="relative w-full max-w-[20rem] bg-panel border border-white/10 rounded-2xl shadow-2xl shadow-black/40 px-6 pt-5 pb-5" noValidate>
         {mode !== "first" && <button type="button" onClick={onClose} className="tap absolute right-3 top-3 max-sm:right-1 max-sm:top-1 p-1 rounded-lg text-muted/60 hover:text-muted hover:bg-white/10" aria-label="Close">
           <CloseIcon className="w-4 h-4" />
         </button>}
         <div className="flex flex-col items-center text-center">
-          <Brand mark="text-xl" />
-          <h1 className="mt-3 text-lg font-bold tracking-tight">{copy.title}</h1>
+          <h1 className="text-lg font-bold tracking-tight">{mode === "signup" && signupStep === "details" ? "Your details" : copy.title}</h1>
           {copy.hint && <p className="text-xs text-muted/70 mt-1">{copy.hint}</p>}
+          {mode === "signup" && signupStep === "email" && <p className="text-xs text-muted/70 mt-1">We&apos;ll send a code to confirm this email.</p>}
+          {mode === "signup" && signupStep === "details" && <p className="text-xs text-muted/70 mt-1 break-all">{email.trim().toLowerCase()}</p>}
           {mode === "reset" && (
             <p className="text-xs text-muted/70 mt-1">
               We sent a code to{" "}<span className="font-semibold text-cream break-all">{email.trim()}</span>
@@ -204,7 +243,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
         )}
 
         <div className="mt-5 space-y-2.5">
-          {mode === "signup" && (
+          {mode === "signup" && signupStep === "details" && (
             <input ref={nameRef} className="input" autoComplete="given-name" maxLength={40} autoCapitalize="words" enterKeyHint="next" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
           )}
           {hasEmail && (
@@ -216,7 +255,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
               maxLength={12} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }}
             />
           )}
-          {hasPassword && (
+          {hasPassword && !(mode === "signup" && signupStep === "email") && (
             <div className="relative">
               <input
                 ref={pwRef} className="input pr-14" type={showPw ? "text" : "password"} aria-label={needsConfirm ? "New password" : "Password"}
@@ -228,6 +267,7 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
               </button>
             </div>
           )}
+          {needsConfirm && <p className="text-xs text-muted/70">{PASSWORD_RULE}</p>}
           {needsConfirm && (
             <input className="input" type={showPw ? "text" : "password"} autoComplete="new-password" maxLength={LIMITS.passwordMax} aria-label="Confirm password" placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           )}
@@ -239,16 +279,16 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
           </div>
         )}
 
-        {mode === "signup" && (
+        {mode === "signup" && askTerms && (
           <label className="auth-legal">
             <input ref={agreeRef} type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError(""); }} />
-            <span>By continuing, I accept the <a href="/terms" target="_blank">Terms of Use</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
+            <span>I accept the <a href="/terms" target="_blank">Terms of Use</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
           </label>
         )}
 
         {error && <p className="mt-3 text-xs font-semibold text-red-400 bg-red-500/10 rounded-lg px-3 py-2" role="alert">{error}</p>}
 
-        <button className={`btn w-full mt-4 py-2.5${mode === "signup" && !agreed ? " opacity-50" : ""}`} disabled={busy}>{busy ? copy.busy : copy.button}</button>
+        <button className="btn w-full mt-4 py-2.5" disabled={busy}>{busy ? (mode === "signup" && signupStep === "details" ? "Creating…" : copy.busy) : mode === "signup" && signupStep === "details" ? "Create account" : copy.button}</button>
 
         {mode === "reset" && (
           <p className="mt-4 text-center text-xs text-muted/70">
@@ -262,6 +302,11 @@ export function AuthDialog({ mode, access, userEmail, onMode, onDone, onClose }:
           <p className="mt-4 text-center text-xs text-muted/70">
             {mode === "signup" ? "Already have an account? " : "New here? "}
             <button type="button" onClick={() => switchMode(mode === "signup" ? "signin" : "signup")} className="font-semibold text-flame hover:text-muted">{mode === "signup" ? "Sign in" : "Create an account"}</button>
+          </p>
+        )}
+        {mode === "signup" && signupStep === "details" && (
+          <p className="mt-2 text-center text-xs text-muted/70">
+            <button type="button" onClick={() => { setSignupStep("email"); setSignupToken(""); setAskTerms(false); setAgreed(false); setError(""); }} className="font-semibold text-flame hover:text-muted">Use a different email</button>
           </p>
         )}
         {mode === "first" && (

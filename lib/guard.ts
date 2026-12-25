@@ -42,5 +42,6 @@ export async function signedIn(request: Request): Promise<{ admin: Admin; user: 
   return { admin, user: data.user, token };
 }
 
-export const blocked = () => fail("bad_request", 403);
+/** The message is for pages left open since before an update: they show it as it is, as they do not know the code. */
+export const blocked = () => Response.json({ code: "bad_request", message: "Mustar Plan was updated. Refresh the page and try again." }, { status: 403 });
 export const tooLarge = () => fail("validation_failed", 413);

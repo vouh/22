@@ -46,12 +46,13 @@ button:not(:disabled) { cursor: pointer; }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; white-space: nowrap; }
 .install-prompt {
-  position: fixed; z-index: 35; inset: 0; margin: auto; height: fit-content;
+  position: fixed; z-index: 35; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom));
   display: flex; align-items: flex-start; gap: .8rem; width: min(25rem, calc(100vw - 2rem));
   padding: 1rem 2.5rem 1rem 1rem; border: 1px solid var(--line); border-radius: 1.25rem;
   color: var(--cream); background: var(--panel); box-shadow: 0 18px 55px rgba(0, 0, 0, .35);
   animation: rise .25s ease-out both;
 }
+@media (max-width: 1023px) { .install-prompt { bottom: calc(6rem + env(safe-area-inset-bottom)); } } /* clear of the bottom nav */
 .install-mark { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; flex: none; border-radius: .8rem; background: var(--sunset); color: var(--on-accent); font-weight: 900; }
 .install-copy { min-width: 0; }
 .install-copy h2 { font-size: 1rem; font-weight: 800; }
@@ -613,7 +614,7 @@ html[data-theme="light"] .splash-logo { animation-name: breathe-light; }
 /* Pages people see before signing in, on phones: full-size tap areas and readable small text. */
 .landing { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .auth-sheet { overflow-y: auto; overscroll-behavior: contain; }
-body:has(.landing, .gate) .install-prompt { display: none; } /* offered after sign-in, so it never covers the buttons */
+body:has(.gate) .install-prompt { display: none; } /* never over the access code boxes */
 @media (max-width: 1023px) {
   .landing, .gate, .auth-sheet { --text-xs: 13px; }
   .landing .land-ghost, .landing .quiet-link, .gate .quiet-link, .gate button, .auth-sheet button { min-height: 44px; }

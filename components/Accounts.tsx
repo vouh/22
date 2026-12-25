@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LIMITS } from "@/lib/limits";
-import { accountCreateSchema } from "@/lib/schemas";
+import { accountCreateSchema, PASSWORD_RULE, passwordSchema } from "@/lib/schemas";
 import { SITE_URL } from "@/lib/site";
 import { addAccount, authMessage, deleteAccount, listAccounts, resetAccountPassword, suspendAccount } from "@/lib/supabase";
 import type { Account } from "@/lib/types";
@@ -11,10 +11,20 @@ import { useYear } from "./YearContext";
 
 const STATUS: Record<Account["status"], string> = { new: "Hasn't finished joining", active: "Active", suspended: "Suspended" };
 
-/** A random starter password without look-alike characters. */
+/** A random starter password with a capital, a number and a special character, without look-alike characters. */
 const tempPassword = () => {
-  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-  return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => chars[n % chars.length]).join("");
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const upper = "ABCDEFGHJKMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const special = "!@#$%&*";
+  const all = lower + upper + digits + special;
+  const pick = (set: string) => set[crypto.getRandomValues(new Uint32Array(1))[0] % set.length];
+  const chars = [pick(upper), pick(digits), pick(special), ...Array.from({ length: 7 }, () => pick(all))];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 };
 
 const joined = (day: string) => new Date(day).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -60,12 +70,13 @@ export function People() {
       <>
         <Field label="Name" name="name" maxLength={LIMITS.name} autoComplete="off" required defaultValue={name} />
         <Field label="Email" name="email" type="email" maxLength={LIMITS.email} autoComplete="off" required defaultValue={email} />
-        <Field label="Temporary password (6 to 72 characters)" name="temp" minLength={LIMITS.passwordMin} maxLength={LIMITS.passwordMax} autoComplete="off" required defaultValue={tempPassword()} />
+        <Field label={`Temporary password. ${PASSWORD_RULE}`} name="temp" minLength={LIMITS.passwordMin} maxLength={LIMITS.passwordMax} autoComplete="off" required defaultValue={tempPassword()} />
       </>
     ),
     okLabel: "Add account",
     submit: (fd) => {
       const checked = accountCreateSchema.safeParse({ name: String(fd.get("name")), email: String(fd.get("email")), password: String(fd.get("temp")) });
+      if (!passwordSchema.safeParse(String(fd.get("temp"))).success) { toast(PASSWORD_RULE); return false; }
       if (!checked.success) { toast("Check the name, email and password."); return false; }
       const details = checked.data;
       void run(async () => {
