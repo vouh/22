@@ -62,6 +62,21 @@ export const heroSchema = z.object({
   image: z.string().max(LIMITS.heroChars).regex(/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/),
 });
 
+/** The server sends to this address, so only the browsers' own push services are accepted. */
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|jmt17\.google\.com|([a-z0-9-]+\.)+(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com))$/;
+const pushEndpoint = z.string().max(2000).refine((v) => {
+  try {
+    const url = new URL(v);
+    return url.protocol === "https:" && !url.port && !url.username && !url.password && PUSH_HOSTS.test(url.hostname);
+  } catch { return false; }
+});
+export const pushEndpointSchema = z.object({ endpoint: pushEndpoint });
+export const pushDeviceSchema = z.object({
+  endpoint: pushEndpoint,
+  keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}=*$/), auth: z.string().regex(/^[A-Za-z0-9_-]{16,40}=*$/) }),
+  test: z.boolean().optional(),
+});
+
 const stepSchema = z.object({
   id,
   text: trimmed(LIMITS.step),

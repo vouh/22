@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoData, scheduled, streak, today, toMinutes, treatInfo } from "@/lib/model";
-import { notify } from "@/lib/notify";
+import { chime, notify, notifPermission, readySound } from "@/lib/notify";
+import { enablePush, pushOn, pushTurnedOff } from "@/lib/push-client";
 import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
 import type { State, User, View } from "@/lib/types";
 import { pickedDesign, SITE_NAME } from "@/lib/plans";
@@ -160,13 +161,21 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
   const openCheckIn = useCallback(() => setCheckIn(true), []);
 
   const askPermission = useCallback(async (loud = false) => {
-    if (!("Notification" in window)) { if (loud) toast("Notifications aren't supported here."); return false; }
-    if (Notification.permission === "granted") return true;
+    if (!("Notification" in window)) { if (loud) toast(/iPhone|iPad/i.test(navigator.userAgent) ? "Add Mustar Plan to your Home Screen, then turn this on from there." : "Notifications aren't supported here."); return false; }
     if (Notification.permission === "denied") { if (loud) toast("Notifications are blocked in your browser settings."); return false; }
-    const p = await Notification.requestPermission();
+    const asked = Notification.permission === "default";
+    if ((await Notification.requestPermission()) !== "granted") { setTick((t) => t + 1); return false; }
+    if (loud || (!pushOn() && !pushTurnedOff())) {
+      try {
+        await enablePush(loud || asked);
+        if (loud || asked) toast("Notifications are on for this device.");
+      } catch (err) {
+        console.warn("[22] push failed:", describeError(err));
+        if (loud || asked) toast("Notifications only work while the app is open for now. Try again in Settings.");
+      }
+    }
     setTick((t) => t + 1);
-    if (p === "granted") toast("Notifications on. We will keep you on track.");
-    return p === "granted";
+    return true;
   }, [toast]);
 
   const checkDue = useCallback(() => {
@@ -182,13 +191,16 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     const next = Object.fromEntries(Object.entries(fired).filter(([, day]) => day >= addDays(k, -1)));
     for (const a of alerts) next[a.key] = a.day;
     try { localStorage.setItem("22.fired", JSON.stringify(next)); } catch {}
+    chime();
+    toast(`${alertLabel(alerts[0].before)}: ${alerts[0].slot.title}${alerts.length > 1 ? ` and ${alerts.length - 1} more` : ""}`);
+    if (pushOn()) return; // the server sends this device its notifications, so don't show them twice
     for (const { key, before, slot } of alerts) {
       const st = slot.habit ? streak(slot.habit) : 0;
       const body = st ? `Keep your 🔥 streak of ${st} alive.` : slot.habit?.treat ? `Every check-in gets you closer to: ${slot.habit.treat}` : slot.note || `Scheduled for ${slot.time}`;
       notify(`${alertLabel(before)}: ${slot.title}`, body, key,
         slot.habit ? { habit: slot.habit.id } : {}, slot.habit ? [{ action: "done", title: "✓ Done" }] : []);
     }
-  }, []);
+  }, [toast]);
 
   // Load the signed-in user's real account data from Supabase. New accounts start empty.
   useEffect(() => {
@@ -238,6 +250,16 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     })();
     return () => { alive = false; };
   }, [user, markHabit, checkDue, loadAttempt]);
+
+  // Keeps this device known to the server, and moves it to this account if someone else used it before.
+  useEffect(() => {
+    if (notifPermission() === "granted" && !pushTurnedOff()) enablePush(false).then(() => setTick((t) => t + 1), (err) => console.warn("[22] push failed:", describeError(err)));
+  }, [user]);
+
+  useEffect(() => {
+    window.addEventListener("pointerdown", readySound);
+    return () => window.removeEventListener("pointerdown", readySound);
+  }, []);
 
   // Reminders, new-day rollover, online/offline and service-worker "Done" taps.
   useEffect(() => {
@@ -372,7 +394,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
   const dateLabel = `${now.toLocaleDateString("en-GB", { weekday: "short" })}, ${now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`;
   const initial = (S.profile.name || user.email || "?").trim().charAt(0).toUpperCase();
   const syncProblem = sync.startsWith("⚠") || sync.startsWith("Offline");
-  const notifyOn = "Notification" in window && Notification.permission === "granted";
+  const notifyOn = pushOn();
 
   return (
     <YearContext.Provider value={ctx}>

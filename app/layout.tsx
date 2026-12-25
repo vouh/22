@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Mustar Plan", applicationName: "Mustar Plan",
   description: "Your goals, daily habits and money in one place, in your own colours.",
-  icons: { icon: [{ url: "/brand/mustar-32.png", sizes: "32x32" }, { url: "/brand/mustar-192.png", sizes: "192x192" }], apple: "/brand/mustar-apple.png" },
+  icons: { icon: [{ url: "/brand/icon-32.png", sizes: "32x32" }, { url: "/brand/icon-192.png", sizes: "192x192" }], apple: "/brand/icon-apple.png" },
   appleWebApp: { capable: true, title: "Mustar Plan" },
 };
 

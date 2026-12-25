@@ -1,5 +1,5 @@
-const VERSION = '22-v11';
-const SHELL = ['/', '/brand/mustar-192.png', '/brand/mustar-512.png'];
+const VERSION = '22-v12';
+const SHELL = ['/', '/brand/icon-192.png', '/brand/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -31,8 +31,20 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
+// Sent by the server (lib/push-server.ts), so it arrives even when the app is closed.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(d.title || 'Mustar Plan', {
+    body: d.body || '', tag: d.tag || 'mustar', renotify: true, vibrate: [200, 100, 200],
+    icon: '/brand/icon-192.png', badge: '/brand/icon-badge.png',
+    data: { habit: d.habit, view: d.view }, actions: d.habit ? [{ action: 'done', title: '✓ Done' }] : [],
+  }));
+});
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const view = e.notification.data?.view;
   const habit = e.action === 'done' ? e.notification.data?.habit : null;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -41,6 +53,6 @@ self.addEventListener('notificationclick', (e) => {
       if (habit) wins[0].postMessage({ done: habit });
       return;
     }
-    await self.clients.openWindow(habit ? `/?done=${habit}` : '/');
+    await self.clients.openWindow(habit ? `/?done=${habit}` : view ? `/?view=${view}` : '/');
   })());
 });

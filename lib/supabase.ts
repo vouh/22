@@ -98,6 +98,10 @@ export const updatePassword = async (password: string) => {
 export const myAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "GET")).access;
 export const newAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "POST")).access;
 
+export const pushKey = async () => (await api<{ key: string }>("/api/push", "GET")).key;
+export const rememberDevice = (device: { endpoint?: string; keys?: Record<string, string>; test: boolean }) => api("/api/push", "POST", device);
+export const forgetDevice = (endpoint: string) => api("/api/push", "DELETE", { endpoint });
+
 // The person's own hero image.
 export async function loadHero(_user: User): Promise<string> {
   void _user;

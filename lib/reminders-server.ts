@@ -1,8 +1,9 @@
 // Server-only: finds schedule alerts that are due in each user's timezone
-// and emails them through Resend. Called by the cron route every few minutes.
+// and sends them by email and to people's devices. Called by the cron route every few minutes.
 import { createClient } from "@supabase/supabase-js";
 import { isSuspended, isTrusted } from "./accounts-server";
-import { dueAlerts, normalize, type Alert } from "./model";
+import { alertLabel, dueAlerts, normalize, type Alert } from "./model";
+import { sendPush, type Device } from "./push-server";
 import { remindersEmail } from "./email-templates";
 import { env, sendEmail as send } from "./resend";
 import type { State } from "./types";
@@ -31,37 +32,54 @@ export async function sendDueReminders(now = new Date()) {
 
   let sent = 0;
   const failures: string[] = [];
+  // Without the device list, emails still go out.
+  const { data: known, error: deviceError } = await db.from("year22_push").select("endpoint,user_id,p256dh,auth").range(0, 4999);
+  if (deviceError) failures.push(`devices: ${deviceError.message}`);
+  const devicesOf = Map.groupBy((known ?? []) as Device[], (d) => d.user_id);
+
+  /** Claims each alert before sending, so it goes out once. If sending fails, the claim is released and the next run retries. */
+  const once = async (userId: string, items: Alert[], prefix: string, deliver: (fresh: Alert[]) => Promise<void>) => {
+    const { data: claimed, error: claimError } = await db
+      .from("year22_reminder_sends")
+      .upsert(items.map((i) => ({ user_id: userId, item_key: prefix + i.key, day: i.day })), { onConflict: "user_id,item_key,day", ignoreDuplicates: true })
+      .select("item_key,day");
+    if (claimError) { failures.push(`${userId}: ${claimError.message}`); return; }
+    const ours = new Set((claimed ?? []).map((c: { item_key: string; day: string }) => `${c.day} ${c.item_key}`));
+    const fresh = items.filter((i) => ours.has(`${i.day} ${prefix}${i.key}`));
+    if (!fresh.length) return;
+    try {
+      await deliver(fresh);
+      sent += fresh.length;
+    } catch (err) {
+      failures.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+      for (const i of fresh) await db.from("year22_reminder_sends").delete().eq("user_id", userId).eq("day", i.day).eq("item_key", prefix + i.key);
+    }
+  };
+
   for (const row of (data ?? []) as Row[]) {
     const S = normalize(row.state ?? {});
     let to = S.notifyEmails;
-    if (!to.length) continue;
+    const devices = devicesOf.get(row.user_id) ?? [];
+    if (!to.length && !devices.length) continue;
     const { day, minutes } = localClock(S.profile.timezone || FALLBACK_TZ, now);
     const items = dueAlerts(S, day, minutes);
     if (!items.length) continue;
     const { data: owner } = await db.auth.admin.getUserById(row.user_id);
-    if (!owner.user || isSuspended(owner.user)) continue; // suspended accounts get no emails
+    if (!owner.user || isSuspended(owner.user)) continue; // suspended accounts get nothing
     const own = owner.user.email_confirmed_at ? owner.user.email?.toLowerCase() : undefined;
     if (!isTrusted(owner.user)) to = to.filter((em) => em === own); // public accounts can't email strangers
-    if (!to.length) continue;
 
-    // Claim each item first; only rows actually inserted are ours to send.
-    const { data: claimed, error: claimError } = await db
-      .from("year22_reminder_sends")
-      .upsert(items.map((i) => ({ user_id: row.user_id, item_key: i.key, day: i.day })), { onConflict: "user_id,item_key,day", ignoreDuplicates: true })
-      .select("item_key,day");
-    if (claimError) { failures.push(`${row.user_id}: ${claimError.message}`); continue; }
-    const ours = new Set((claimed ?? []).map((c: { item_key: string; day: string }) => `${c.day} ${c.item_key}`));
-    const fresh = items.filter((i) => ours.has(`${i.day} ${i.key}`));
-    if (!fresh.length) continue;
-
-    try {
-      await sendEmail(to, fresh);
-      sent += fresh.length;
-    } catch (err) {
-      failures.push(`${row.user_id}: ${err instanceof Error ? err.message : String(err)}`);
-      // Release the claims so the next run retries.
-      for (const i of fresh) await db.from("year22_reminder_sends").delete().eq("user_id", row.user_id).eq("day", i.day).eq("item_key", i.key);
-    }
+    // Email and devices are claimed apart, so trouble with one never repeats or blocks the other.
+    if (to.length) await once(row.user_id, items, "", (fresh) => sendEmail(to, fresh));
+    // One at a time, so a retry never repeats an alert that already arrived.
+    if (devices.length) for (const item of items) await once(row.user_id, [item], "push:", async ([{ key, before, slot }]) => {
+      const { reached, errors } = await sendPush(db, devices, {
+        title: `${alertLabel(before)}: ${slot.title}`, body: (slot.note || `Scheduled for ${slot.time}`).slice(0, 300), tag: key,
+        ...(slot.habit ? { habit: slot.habit.id } : { view: "reminders" }),
+      });
+      if (!reached && errors.length) throw new Error(errors[0]);
+      failures.push(...errors.map((e) => `${row.user_id}: ${e}`));
+    });
   }
   return { sent, failures };
 }

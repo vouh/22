@@ -30,8 +30,8 @@ function layout({ preheader, eyebrow, body }: { preheader: string; eyebrow: stri
 <tr><td align="center" style="padding:32px 16px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
     <tr><td align="center" bgcolor="${C.navy}" style="background:${C.navy};border-radius:20px 20px 0 0;padding:28px 20px 24px">
-      <a href="${SITE}" style="text-decoration:none;color:#ffffff"><img src="${SITE}/brand/mustar-email.png" width="224" height="28" alt="${SITE_NAME}" style="display:block;margin:0 auto;border:0;width:224px;height:28px;font-family:${SANS};font-size:24px;font-weight:800;line-height:28px;color:#ffffff"></a>
-      <p style="margin:12px 0 0;font-family:${SANS};font-size:11px;letter-spacing:.2em;color:#b9c2e6">PLAN <span style="color:#a67bff">&bull;</span> ORGANISE <span style="color:#a67bff">&bull;</span> ACHIEVE</p>
+      <a href="${SITE}" style="text-decoration:none;color:#ffffff"><img src="${SITE}/brand/mustar-email.png?v=2" width="224" height="28" alt="${SITE_NAME}" style="display:block;margin:0 auto;border:0;width:224px;height:28px;font-family:${SANS};font-size:24px;font-weight:800;line-height:28px;color:#ffffff"></a>
+      <p style="margin:12px 0 0;font-family:${SANS};font-size:11px;letter-spacing:.2em;color:#b9c2e6">PLAN <span style="color:#a78bfa">&bull;</span> ORGANISE <span style="color:#a78bfa">&bull;</span> ACHIEVE</p>
     </td></tr>
     <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${stripe}</tr></table></td></tr>
     <tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-top:0;border-radius:0 0 20px 20px;padding:30px 28px 32px">

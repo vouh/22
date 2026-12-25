@@ -6,6 +6,7 @@ import { emailSchema, nameSchema } from "@/lib/schemas";
 import { authMessage, sendResetCode } from "@/lib/supabase";
 import { AccessSettings } from "../AccessCode";
 import { AppUpdate } from "../AppUpdate";
+import { NotificationSettings } from "../NotificationSettings";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
@@ -114,6 +115,8 @@ export function Settings() {
           <button className="btn btn-sm">Add</button>
         </form>}
       </section>
+
+      <NotificationSettings />
 
       <section className="card space-y-4">
         <h3 className="eyebrow">Account</h3>

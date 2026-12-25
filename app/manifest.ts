@@ -9,12 +9,12 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0b0603",
-    theme_color: "#0b0603",
+    background_color: "#001242",
+    theme_color: "#001242",
     icons: [
-      { src: "/brand/mustar-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/brand/mustar-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/mustar-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
       { name: "Today's habits", url: "/?view=today" },
