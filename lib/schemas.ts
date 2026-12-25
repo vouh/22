@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cleanDesign } from "./design";
 import { LIMITS } from "./limits";
 import { normalize } from "./model";
-import type { State } from "./types";
+import type { Rule, State } from "./types";
 
 const trimmed = (max: number) => z.string().trim().max(max);
 const id = z.string().trim().min(1).max(LIMITS.id).regex(/^[A-Za-z0-9_-]+$/);
@@ -84,6 +84,17 @@ const goalSchema = z.object({
   paused: z.boolean().optional(),
 });
 
+const ruleFields = {
+  repeat: z.enum(["once", "daily", "weekly", "interval", "monthly"]),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  gapDays: z.number().int().min(1).max(365),
+  monthDay: z.number().int().min(1).max(31),
+  start: dayOrEmpty,
+  end: dayOrEmpty,
+  times: z.array(time).max(12),
+  alerts: z.array(z.number().int().min(0).max(1440)).max(8),
+};
+
 const habitSchema = z.object({
   id,
   title: trimmed(LIMITS.title),
@@ -97,26 +108,17 @@ const habitSchema = z.object({
   log: dayFlags,
   skips: dayFlags,
   misses: dayFlags,
-  repeat: z.enum(["once", "daily", "weekly", "interval", "monthly"]),
-  days: z.array(z.number().int().min(0).max(6)).max(7),
-  gapDays: z.number().int().min(1).max(365),
-  monthDay: z.number().int().min(1).max(31),
-  start: dayOrEmpty,
-  end: dayOrEmpty,
-  times: z.array(time).max(12),
-  alerts: z.array(z.number().int().min(0).max(1440)).max(8),
+  ...ruleFields,
 });
 
 const reminderSchema = z.object({
   id,
   title: trimmed(LIMITS.title),
+  note: trimmed(LIMITS.note),
   habitId: z.union([id, z.literal("")]),
-  alerts: z.array(z.number().int().min(0).max(1440)).max(8),
   color,
-  time,
-  date: dayOrEmpty,
-  days: z.array(z.number().int().min(0).max(6)).max(7),
   enabled: z.boolean(),
+  ...ruleFields,
 });
 
 const moneySchema = z.object({
@@ -174,6 +176,17 @@ const alerts = (value: unknown) =>
 const weekdays = (value: unknown) =>
   [...new Set((Array.isArray(value) ? value : []).map((n) => Math.round(num(n, -1))).filter((n) => n >= 0 && n <= 6))].slice(0, 7);
 
+const clampRule = (h: Rule): Rule => ({
+  repeat: h.repeat === "once" || h.repeat === "daily" || h.repeat === "weekly" || h.repeat === "interval" || h.repeat === "monthly" ? h.repeat : "daily",
+  days: weekdays(h.days).length ? weekdays(h.days) : [0, 1, 2, 3, 4, 5, 6],
+  gapDays: Math.min(365, Math.max(1, Math.round(num(h.gapDays, 2)))),
+  monthDay: Math.min(31, Math.max(1, Math.round(num(h.monthDay, 1)))),
+  start: dayOk(h.start) ? h.start : "",
+  end: dayOk(h.end) ? h.end : "",
+  times: (Array.isArray(h.times) ? h.times : []).map(clock).filter(Boolean).slice(0, 12),
+  alerts: alerts(h.alerts),
+});
+
 /** Shorten text and fill older gaps, then reject anything else outside the limits. */
 function clampState(state: State): State {
   return {
@@ -215,24 +228,15 @@ function clampState(state: State): State {
       log: dayMap(h.log),
       skips: dayMap(h.skips),
       misses: dayMap(h.misses),
-      repeat: h.repeat === "once" || h.repeat === "daily" || h.repeat === "weekly" || h.repeat === "interval" || h.repeat === "monthly" ? h.repeat : "daily",
-      days: weekdays(h.days).length ? weekdays(h.days) : [0, 1, 2, 3, 4, 5, 6],
-      gapDays: Math.min(365, Math.max(1, Math.round(num(h.gapDays, 2)))),
-      monthDay: Math.min(31, Math.max(1, Math.round(num(h.monthDay, 1)))),
-      start: dayOk(h.start) ? h.start : "",
-      end: dayOk(h.end) ? h.end : "",
-      times: (Array.isArray(h.times) ? h.times : []).map(clock).filter(Boolean).slice(0, 12),
-      alerts: alerts(h.alerts),
+      ...clampRule(h),
     })),
     reminders: (Array.isArray(state.reminders) ? state.reminders : []).map((r) => ({
       ...r,
       title: clip(r.title, LIMITS.title),
+      note: clip(r.note, LIMITS.note),
       habitId: typeof r.habitId === "string" ? r.habitId : "",
-      alerts: alerts(r.alerts),
       color: hex(r.color) || "#ff9a1f",
-      time: clock(r.time) || "09:00",
-      date: dayOk(r.date) ? r.date : "",
-      days: weekdays(r.days?.length ? r.days : [0, 1, 2, 3, 4, 5, 6]),
+      ...clampRule(r),
       enabled: r.enabled !== false,
     })),
     money: (Array.isArray(state.money) ? state.money : []).flatMap((m) => {

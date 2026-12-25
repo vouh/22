@@ -29,5 +29,10 @@ export const LIMITS = {
   jsonBytes: 8_000,
 } as const;
 
+/** Sign-in lasts this long; after that the code is asked for again. The browser and the server both check it. */
+export const SESSION_MS = 15 * 60 * 1000;
+export const sessionMsLeft = (lastSignInAt?: string) =>
+  lastSignInAt ? Date.parse(lastSignInAt) + SESSION_MS - Date.now() : 0;
+
 export const REQUEST_HEADER = "x-requested-with";
 export const REQUEST_VALUE = "MustarPlan";

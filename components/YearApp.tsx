@@ -9,7 +9,7 @@ import { pickedDesign, SITE_NAME } from "@/lib/plans";
 import { People } from "./Accounts";
 import { Brand } from "./Brand";
 import { CheckInModal } from "./CheckIn";
-import { BellIcon, CalendarIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, UserIcon, GlobeIcon, ResultsIcon, SettingsIcon } from "./icons";
+import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, UserIcon, GlobeIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
 import { confetti, useToast } from "./Toast";
 import { Goals } from "./views/Goals";
@@ -19,6 +19,7 @@ import { Money } from "./views/Money";
 import { Settings } from "./views/Settings";
 import { Design } from "./views/Design";
 import { Calendar } from "./views/Calendar";
+import { Reminders } from "./views/Reminders";
 import { Results } from "./views/Results";
 import { Today } from "./views/Today";
 import { YearContext, type ModalSpec, type YearCtx } from "./YearContext";
@@ -30,7 +31,8 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
   results: { title: "Results", short: "Stats", side: "Results", Icon: ResultsIcon, Page: Results },
   goals: { title: "Goals & plans", short: "Goals", side: "Goals", Icon: GoalIcon, Page: Goals },
   habits: { title: "Habits", short: "Habits", side: "Habits", Icon: HabitIcon, Page: Habits },
-  schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: BellIcon, Page: Schedule },
+  schedule: { title: "Schedule", short: "Sched", side: "Schedule", Icon: ClockIcon, Page: Schedule },
+  reminders: { title: "Reminders", short: "Remind", side: "Reminders", Icon: BellIcon, Page: Reminders },
   money: { title: "Million tracker", short: "Money", side: "Million tracker", Icon: MoneyIcon, Page: Money },
   settings: { title: "Settings", short: "Settings", side: "Settings", Icon: SettingsIcon, Page: Settings },
   design: { title: "Customize", short: "Customize", side: "Customize", Icon: PaletteIcon, Page: Design },
@@ -38,7 +40,7 @@ const VIEWS: Record<View, { title: string; short: string; side: string; Icon: Co
 };
 /** The owner tracks a million; everyone else tracks a target they set themselves. */
 const viewOf = (id: View, owner: boolean) => (id === "money" && !owner ? { ...VIEWS.money, title: "Financial target tracker", side: "Financial target" } : VIEWS[id]);
-const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "money", "design"];
+const SIDE: View[] = ["today", "calendar", "results", "goals", "habits", "schedule", "reminders", "money", "design"];
 /** Only the owner manages accounts. */
 const sideOf = (owner: boolean): View[] => (owner ? [...SIDE, "people"] : SIDE);
 /** The bottom bar holds the everyday pages; "More" opens a side panel with all of them. */
@@ -58,7 +60,6 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [view, setView] = useState<View>(() => {
     const v = new URLSearchParams(location.search).get("view");
-    if (v === "reminders") return "schedule"; // old links
     return v && v in VIEWS && (v !== "people" || user.owner) ? (v as View) : "today";
   });
   const [collapsed, setCollapsed] = useState(() => {
@@ -183,7 +184,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     try { localStorage.setItem("22.fired", JSON.stringify(next)); } catch {}
     for (const { key, before, slot } of alerts) {
       const st = slot.habit ? streak(slot.habit) : 0;
-      const body = st ? `Keep your 🔥 streak of ${st} alive.` : slot.habit?.treat ? `Every check-in gets you closer to: ${slot.habit.treat}` : `Scheduled for ${slot.time}`;
+      const body = st ? `Keep your 🔥 streak of ${st} alive.` : slot.habit?.treat ? `Every check-in gets you closer to: ${slot.habit.treat}` : slot.note || `Scheduled for ${slot.time}`;
       notify(`${alertLabel(before)}: ${slot.title}`, body, key,
         slot.habit ? { habit: slot.habit.id } : {}, slot.habit ? [{ action: "done", title: "✓ Done" }] : []);
     }

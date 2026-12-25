@@ -60,18 +60,15 @@ export type Habit = {
   misses: Record<string, boolean>;
 } & Rule;
 
-/** An entry added on the Schedule page. Linked to a habit it works like an extra alarm for it. */
+/** Something to be reminded of that isn't a goal or a habit. Older ones can be linked to a habit, as an extra alarm for it. */
 export type Reminder = {
   id: string;
   title: string;
+  note: string;
   habitId: string;
-  alerts: number[];
   color: string;
-  time: string;
-  date: string;
-  days: number[];
   enabled: boolean;
-};
+} & Rule;
 
 export type MoneyEntry = { id: string; type: "in" | "out" | "save"; amount: number; note: string; date: string };
 
@@ -106,4 +103,4 @@ export type User = {
 /** Someone else's account, as listed on the owner's People page. */
 export type Account = { id: string; email: string; name: string; suspended: boolean };
 
-export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "money" | "settings" | "design" | "people";
+export type View = "today" | "calendar" | "results" | "goals" | "habits" | "schedule" | "reminders" | "money" | "settings" | "design" | "people";

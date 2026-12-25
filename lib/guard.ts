@@ -1,6 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type { ZodType } from "zod";
-import { adminClient, bearer, type Admin } from "./accounts-server";
+import { adminClient, bearer, sessionOver, type Admin } from "./accounts-server";
 import { LIMITS, REQUEST_HEADER, REQUEST_VALUE } from "./limits";
 import { SITE_URL } from "./site";
 
@@ -38,7 +38,7 @@ export async function signedIn(request: Request): Promise<{ admin: Admin; user: 
   if (!token || token.length > 4096) return { response: fail("session_expired", 401) };
   const admin = adminClient();
   const { data, error } = await admin.auth.getUser(token);
-  if (error || !data.user) return { response: fail("session_expired", 401) };
+  if (error || !data.user || sessionOver(data.user)) return { response: fail("session_expired", 401) };
   return { admin, user: data.user, token };
 }
 

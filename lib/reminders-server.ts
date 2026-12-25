@@ -22,7 +22,7 @@ function localClock(tz: string, now: Date) {
 }
 
 const sendEmail = (to: string[], alerts: Alert[]) =>
-  send({ to, ...remindersEmail(alerts.map(({ before, slot }) => ({ before, time: slot.time, title: slot.title, color: slot.color }))) });
+  send({ to, ...remindersEmail(alerts.map(({ before, slot }) => ({ before, time: slot.time, title: slot.title, note: slot.note, color: slot.color }))) });
 
 export async function sendDueReminders(now = new Date()) {
   const db = createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });

@@ -42,9 +42,9 @@ body {
 button:not(:disabled) { cursor: pointer; }
 ::selection { background: color-mix(in srgb, var(--glow) 35%, transparent); }
 
-/* Scroll bars: a thin line in the chosen colour, on every scrolling area. Phones keep their own, which hide by themselves. */
+/* Scroll bars: a very thin line in the chosen colour, on every scrolling area. Phones keep their own, which hide by themselves. */
 @media (hover: hover) and (pointer: fine) {
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar { width: 3px; height: 3px; }
   ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
   ::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--flame) 55%, transparent); }
@@ -92,7 +92,11 @@ button:not(:disabled) { cursor: pointer; }
 @media (min-width: 1024px) { .dash-side { display: flex; } }
 .dash-side.collapsed { width: 5.75rem; }
 .dash-brand { display: grid; place-items: center; height: 7rem; flex: none; }
-.dash-nav { display: flex; flex-direction: column; gap: .35rem; padding: .25rem 0 1.25rem; overflow-y: auto; overflow-x: hidden; }
+.dash-nav { display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem 0; overflow-y: auto; overflow-x: hidden;
+  /* No scroll bar: links fade out at both ends, as if sinking into the sidebar. The padding keeps them clear of the fade at rest. */
+  scrollbar-width: none; mask-image: linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+}
+.dash-nav::-webkit-scrollbar { display: none; }
 @media (max-height: 1000px) { .dash-side .dash-link { padding-block: .7rem; } .dash-side .dash-brand { height: 5.5rem; } } /* the whole menu fits without scrolling */
 .dash-foot { flex: none; margin-top: auto; display: flex; flex-direction: column; gap: .35rem; padding: 1rem 0 1.5rem; border-top: 1px solid var(--line); }
 

@@ -1,6 +1,7 @@
 // Server-only: who is calling, and whether they own this site.
 // Roles live in Supabase app_metadata, which users can't edit themselves.
 import { createClient, type AdminUserAttributes, type User } from "@supabase/supabase-js";
+import { sessionMsLeft } from "./limits";
 import { env } from "./resend";
 
 export const adminClient = () =>
@@ -10,12 +11,15 @@ export type Admin = ReturnType<typeof adminClient>;
 
 export const bearer = (request: Request) => /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
 
+/** Past the sign-in limit. The extra minute lets a last save through while the browser signs out. */
+export const sessionOver = (u: User) => sessionMsLeft(u.last_sign_in_at) < -60_000;
+
 /** The signed-in owner, or null for everyone else. Reads the live record, not the token's copy. */
 export async function getOwner(request: Request, admin: Admin): Promise<User | null> {
   const token = bearer(request);
   if (!token || token.length > 4096) return null;
   const { data, error } = await admin.auth.getUser(token);
-  return !error && data.user.app_metadata.role === "owner" ? data.user : null;
+  return !error && !sessionOver(data.user) && data.user.app_metadata.role === "owner" ? data.user : null;
 }
 
 /** Creates an account. The database refuses new users unless their email was just invited (supabase/schema.sql). */

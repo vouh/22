@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { configured, sessionMsLeft, supabase } from "@/lib/supabase";
+import { sessionMsLeft } from "@/lib/limits";
+import { configured, supabase } from "@/lib/supabase";
 import type { User } from "@/lib/types";
 import { AccessGate } from "./AccessGate";
 import { AuthDialog } from "./AuthDialog";
@@ -31,15 +32,21 @@ export function Root() {
     const sb = supabase;
     if (!sb) return;
     let expiry: number | undefined;
-    // Sign this device out once 3 hours have passed since the code was entered.
+    let endsAt = 0;
+    // Sign this device out once SESSION_MS has passed since the code was entered.
     // (Deferred: Supabase calls must not run inside the auth callback.)
     const expireIn = (ms: number) => window.setTimeout(() => { void sb.auth.signOut({ scope: "local" }); }, ms);
+    // Timers can stop while a device sleeps, so check again when the page is looked at.
+    const onVisible = () => { if (!document.hidden && endsAt && Date.now() >= endsAt) { window.clearTimeout(expiry); expiry = expireIn(0); } };
+    document.addEventListener("visibilitychange", onVisible);
     const { data } = sb.auth.onAuthStateChange((event, session) => {
       window.clearTimeout(expiry);
+      endsAt = 0;
       let u = session?.user;
       if (u && event !== "PASSWORD_RECOVERY") {
         const left = sessionMsLeft(u.last_sign_in_at);
         if (left <= 0) u = undefined;
+        endsAt = Date.now() + left;
         expiry = expireIn(Math.max(0, left));
       }
       // Keep the same object while the account is unchanged, so token refreshes don't reload data.
@@ -53,7 +60,7 @@ export function Root() {
       else if (u && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setAuth((m) => (m === "recovery" ? m : null));
       setReady(true);
     });
-    return () => { window.clearTimeout(expiry); data.subscription.unsubscribe(); };
+    return () => { window.clearTimeout(expiry); document.removeEventListener("visibilitychange", onVisible); data.subscription.unsubscribe(); };
   }, []);
 
   // Signed out, the site never assumes whose device this is: every visit, and every

@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type InputHTMLAttributes } from "react";
+import { useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { LIMITS } from "@/lib/limits";
-import { ALERTS, applyRule, COLORS, CURRENCY, NEW_RULE, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
+import { addDays, ALERTS, applyRule, COLORS, CURRENCY, leadText, NEW_RULE, nextReminder, nowHM, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
 import type { Goal, Habit, MoneyEntry, Reminder, RepeatKind, Rule } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
 
@@ -37,7 +37,7 @@ export const DayPicker = ({ days = [0, 1, 2, 3, 4, 5, 6] }: { days?: number[] })
 );
 
 export const alertText = (alerts: number[]) =>
-  alerts.length ? [...alerts].sort((a, b) => b - a).map((a) => (a ? `${a} min before` : "on time")).join(", ") : "No alerts";
+  alerts.length ? [...alerts].sort((a, b) => b - a).map((a) => (a ? `${leadText(a)} before` : "on time")).join(", ") : "No alerts";
 
 const AlertPicker = ({ alerts = ALERTS }: { alerts?: number[] }) => (
   <fieldset className="field">
@@ -174,7 +174,7 @@ export function habitForm(ctx: YearCtx, h?: Habit, goalId = "") {
 
 const REPEATS: [RepeatKind, string][] = [["daily", "Every day"], ["weekly", "Days of the week"], ["interval", "Every few days"], ["monthly", "Monthly"], ["once", "Once"]];
 
-const readRule = (fd: FormData, h: Habit): Rule => ({
+const readRule = (fd: FormData, h: Rule): Rule => ({
   repeat: (str(fd, "repeat") || "daily") as RepeatKind,
   // Fields hidden for this kind of repeat keep their earlier value.
   days: fd.get("repeat") === "weekly" ? fd.getAll("days").map(Number) : h.days,
@@ -185,7 +185,8 @@ const readRule = (fd: FormData, h: Habit): Rule => ({
   alerts: fd.getAll("alerts").map(Number).filter((n) => n === 0 || n === 15 || n === 30),
 });
 
-function RepeatFields({ h }: { h: Habit }) {
+/** When something happens. `children` holds the alert choices, which differ between habits and reminders. */
+function RepeatFields({ h, noTime, children }: { h: Rule; noTime: string; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState(h.repeat);
   const [times, setTimes] = useState(() => h.times.map((t) => ({ id: uid(), t })));
@@ -197,7 +198,6 @@ function RepeatFields({ h }: { h: Habit }) {
   });
   return (
     <div ref={root} onChange={refresh} className="space-y-4">
-      <p className="font-medium">{h.title}</p>
       <fieldset>
         <legend className="text-sm font-semibold text-muted/80 mb-1.5">Repeat</legend>
         <div className="flex flex-wrap gap-2">
@@ -226,13 +226,10 @@ function RepeatFields({ h }: { h: Habit }) {
             </div>
           ))}
           <button type="button" onClick={() => { setTimes((x) => [...x, { id: uid(), t: "08:00" }]); refresh(); }} className="quiet-link">+ Add a time</button>
-          {!times.length && <p className="text-xs text-muted/70">No time set: it shows as any time and sends no alerts.</p>}
+          {!times.length && <p className="text-xs text-muted/70">{noTime}</p>}
         </div>
       </div>
-      <AlertPicker alerts={h.alerts} />
-      <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" name="paused" className="w-5 h-5 accent-flame" defaultChecked={!!h.pausedAt} /> Pause this habit
-      </label>
+      {children}
       <p className="text-sm text-flame" aria-live="polite">{preview}</p>
     </div>
   );
@@ -241,7 +238,17 @@ function RepeatFields({ h }: { h: Habit }) {
 export function repeatForm(ctx: YearCtx, h: Habit) {
   ctx.openModal({
     title: "Repeat",
-    body: <RepeatFields h={h} />,
+    body: (
+      <>
+        <p className="font-medium">{h.title}</p>
+        <RepeatFields h={h} noTime="No time set: it shows as any time and sends no alerts.">
+          <AlertPicker alerts={h.alerts} />
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name="paused" className="w-5 h-5 accent-flame" defaultChecked={!!h.pausedAt} /> Pause this habit
+          </label>
+        </RepeatFields>
+      </>
+    ),
     submit: (fd) => {
       const rule = readRule(fd, h);
       if (rule.repeat === "weekly" && !rule.days.length) { ctx.toast("Pick at least one day"); return false; }
@@ -257,46 +264,78 @@ export function repeatForm(ctx: YearCtx, h: Habit) {
   });
 }
 
-export function entryForm(ctx: YearCtx, r?: Reminder, preset: { habitId?: string; date?: string; time?: string } = {}) {
+/** Shortest early alert: the email job runs every 5 minutes, so anything closer could be missed. */
+const MIN_LEAD = 5;
+const MAX_LEAD = 1440;
+
+/** A new reminder starts as a one-off a little later today, or tomorrow morning when it's late. */
+function newReminderRule(date?: string): Rule {
+  const hour = new Date().getHours() + 2;
+  const later = (!date || date === today()) && hour < 24;
+  return {
+    ...structuredClone(NEW_RULE), repeat: "once", alerts: [30, 0],
+    start: date || (later ? today() : addDays(today(), 1)),
+    times: [later ? `${String(hour).padStart(2, "0")}:00` : "09:00"],
+  };
+}
+
+export function entryForm(ctx: YearCtx, r?: Reminder, preset: { date?: string } = {}) {
+  const rule: Rule = r ?? newReminderRule(preset.date);
+  const title = r?.title || ctx.S.habits.find((h) => h.id === r?.habitId)?.title;
+  const own = ctx.user.email.toLowerCase();
   ctx.openModal({
     title: r ? "Edit reminder" : "New reminder",
     body: (
       <>
-        <label className="field">
-          <span>Link to habit</span>
-          <select className="input" name="habitId" defaultValue={r?.habitId ?? preset.habitId ?? ""}>
-            <option value="">None</option>
-            {ctx.S.habits.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
-          </select>
-        </label>
-        <Field label="Title (optional if linked)" name="title" defaultValue={r?.title} maxLength={LIMITS.title} placeholder="e.g. Send invoices" />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Time" name="time" type="time" defaultValue={r?.time || preset.time || "09:00"} required />
-          <Field label="One date only (optional)" name="date" type="date" defaultValue={r?.date ?? preset.date ?? ""} />
-        </div>
-        <DayPicker days={r?.days} />
-        <p className="text-xs text-muted/70">With a date it happens once. Clear the date to repeat on the chosen days.</p>
-        <AlertPicker alerts={r?.alerts} />
-        <Field label="Colour (linked reminders use the habit's)" name="color" type="color" defaultValue={r?.color || "#ff9a1f"} />
+        <Field label="Name" name="title" defaultValue={title} maxLength={LIMITS.title} required placeholder="e.g. Pay the rent" />
+        <Area label="Description (optional)" name="note" defaultValue={r?.note} maxLength={LIMITS.note} />
+        <RepeatFields h={rule} noTime="Add a time so we know when to remind you.">
+          <fieldset className="field">
+            <legend className="text-sm font-semibold text-muted/80 mb-1.5">Remind me</legend>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <label className="flex items-center gap-2">
+                <input className="input !w-24" type="number" name="before" min={MIN_LEAD} max={MAX_LEAD} defaultValue={[...rule.alerts].sort((x, y) => y - x).find((x) => x > 0) ?? ""} />
+                minutes before
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="ontime" className="w-5 h-5 accent-flame" defaultChecked={rule.alerts.includes(0)} /> On time
+              </label>
+            </div>
+            <p className="text-xs text-muted/70 mt-1.5">From {MIN_LEAD} to {MAX_LEAD} minutes. Leave it empty to only be reminded on time.</p>
+          </fieldset>
+          {!ctx.S.notifyEmails.length && (
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" name="emailme" className="w-5 h-5 flex-none accent-flame" defaultChecked />
+              <span className="min-w-0 break-words">Email my reminders and habit alerts to {own}</span>
+            </label>
+          )}
+        </RepeatFields>
         {r && <button type="button" onClick={() => deleteEntry(ctx, r)} className="btn-ghost btn-sm text-red-400">Delete reminder</button>}
       </>
     ),
     submit: (fd) => {
+      const before = Math.round(+str(fd, "before"));
+      if (before && !(before >= MIN_LEAD && before <= MAX_LEAD)) { ctx.toast(`Use ${MIN_LEAD} to ${MAX_LEAD} minutes before.`); return false; }
       const data = {
-        title: str(fd, "title").slice(0, LIMITS.title), habitId: str(fd, "habitId"), time: str(fd, "time"), date: str(fd, "date"),
-        days: fd.getAll("days").map(Number), alerts: fd.getAll("alerts").map(Number), color: str(fd, "color"),
+        ...readRule(fd, rule), title: str(fd, "title").slice(0, LIMITS.title), note: str(fd, "note").slice(0, LIMITS.note),
+        alerts: [...(before ? [before] : []), ...(fd.get("ontime") ? [0] : [])],
       };
-      if (!data.title && !data.habitId) { ctx.toast("Add a title or link a habit"); return false; }
+      if (!data.title) { ctx.toast("Give the reminder a name."); return false; }
       if (!r && ctx.S.reminders.length >= LIMITS.reminders) { ctx.toast("You already have the most reminders this plan can hold."); return false; }
-      if (!/^\d{2}:\d{2}$/.test(data.time)) { ctx.toast("Pick a time."); return false; }
-      if (data.date && !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) { ctx.toast("Pick a real date."); return false; }
-      if (!data.date && !data.days.length) { ctx.toast("Pick a date or at least one day"); return false; }
+      if (!data.times.length) { ctx.toast("Add a time."); return false; }
+      if (!data.alerts.length) { ctx.toast("Choose minutes before, on time, or both."); return false; }
+      if (data.repeat === "weekly" && !data.days.length) { ctx.toast("Pick at least one day"); return false; }
+      if (data.repeat !== "once" && data.end && data.end < data.start) { ctx.toast("The end date is before the start"); return false; }
+      // A finished reminder can still have its wording fixed.
+      if (!nextReminder(data) && (!r || nextReminder(r))) { ctx.toast(data.repeat === "once" && data.start === today() ? `It's already ${nowHM()}. Pick a later time.` : "That never comes up again. Pick a later date."); return false; }
       ctx.update((d) => {
-        if (r) Object.assign(d.reminders.find((x) => x.id === r.id)!, data);
-        else d.reminders.push({ id: uid(), enabled: true, ...data });
+        const found = r && d.reminders.find((x) => x.id === r.id);
+        if (found) Object.assign(found, data);
+        else d.reminders.push({ id: uid(), habitId: "", color: "#ff9a1f", enabled: true, ...data });
+        if (fd.get("emailme") && !d.notifyEmails.length) d.notifyEmails.push(own);
       });
       ctx.toast(r ? "Reminder updated." : "Reminder added.");
-      if (data.alerts.length) ctx.askPermission();
+      ctx.askPermission();
     },
   });
 }
@@ -306,7 +345,7 @@ export const editSlot = (ctx: YearCtx, s: Slot) => { if (s.entry) entryForm(ctx,
 
 export function deleteEntry(ctx: YearCtx, r: Reminder) {
   const title = r.title || ctx.S.habits.find((h) => h.id === r.habitId)?.title || "Reminder";
-  confirmModal(ctx, "Delete reminder?", `“${title}” at ${r.time} will be removed.`, () => {
+  confirmModal(ctx, "Delete reminder?", `“${title}” (${ruleText(r)}) will be removed.`, () => {
     ctx.update((d) => { d.reminders = d.reminders.filter((x) => x.id !== r.id); });
     ctx.toast("Reminder deleted.");
   });

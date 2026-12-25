@@ -1,6 +1,6 @@
 // Server-only: branded HTML for emails sent through Resend.
 // Email clients ignore <style> and web fonts, so everything is inline and table-based.
-import { alertLabel } from "./model";
+import { alertLabel, leadText } from "./model";
 import { SITE_NAME } from "./plans";
 import { escapeHtml } from "./resend";
 import { SITE_URL as SITE } from "./site";
@@ -78,14 +78,14 @@ export function accessEmail(code: string) {
   };
 }
 
-export function remindersEmail(items: { time: string; title: string; before: number; color: string }[]) {
+export function remindersEmail(items: { time: string; title: string; note?: string; before: number; color: string }[]) {
   const rows = items.map((i) => `
       <tr>
         <td style="padding:12px 0;border-top:1px solid ${C.line};width:84px;vertical-align:top;font-family:${SANS};font-size:14px;font-weight:700;color:${C.purple}">${escapeHtml(i.time)}<br><span style="font-size:12px;font-weight:600;color:${C.faint}">${alertLabel(i.before)}</span></td>
-        <td style="padding:12px 0 12px 12px;border-top:1px solid ${C.line};border-left:4px solid ${escapeHtml(i.color)};font-family:${SANS};font-size:15px;line-height:1.5;font-weight:600;color:${C.navy}">${escapeHtml(i.title)}</td>
+        <td style="padding:12px 0 12px 12px;border-top:1px solid ${C.line};border-left:4px solid ${escapeHtml(i.color)};font-family:${SANS};font-size:15px;line-height:1.5;font-weight:600;color:${C.navy}">${escapeHtml(i.title)}${i.note ? `<br><span style="font-size:13px;font-weight:400;color:${C.text};white-space:pre-line">${escapeHtml(i.note)}</span>` : ""}</td>
       </tr>`).join("");
   const one = items.length === 1 ? items[0] : null;
-  const title = one ? (one.before ? `Starts in ${one.before} minutes` : "Time for this") : `${items.length} things coming up`;
+  const title = one ? (one.before ? `Starts in ${leadText(one.before)}` : "Time for this") : `${items.length} things coming up`;
   const body = `
       ${heading(title)}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
@@ -93,6 +93,6 @@ export function remindersEmail(items: { time: string; title: string; before: num
   return {
     subject: one ? `${alertLabel(one.before)}: ${one.title}` : `${items.length} things on your schedule`,
     html: layout({ preheader: items.map((i) => `${i.time} ${i.title}`).join(" · "), eyebrow: "Schedule", body }),
-    text: items.map((i) => `${i.time}  ${i.title} (${alertLabel(i.before).toLowerCase()})`).join("\n") + `\n\n${SITE}`,
+    text: items.map((i) => `${i.time}  ${i.title} (${alertLabel(i.before).toLowerCase()})${i.note ? `\n${i.note}` : ""}`).join("\n") + `\n\n${SITE}`,
   };
 }

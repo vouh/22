@@ -27,11 +27,6 @@ export async function saveState(_user: User, state: State) {
   await api("/api/state", "POST", { state });
 }
 
-/** Sign-in lasts this long; after that the code is asked for again. */
-export const SESSION_MS = 3 * 60 * 60 * 1000;
-export const sessionMsLeft = (lastSignInAt?: string) =>
-  lastSignInAt ? Date.parse(lastSignInAt) + SESSION_MS - Date.now() : 0;
-
 /** Steps 1–2: the server finds the account by access code or email, checks the password and emails a one-time code. */
 export async function sendCode(who: { access: string } | { email: string }, password: string): Promise<{ email: string; length: number }> {
   client();

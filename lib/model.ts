@@ -63,7 +63,7 @@ export const normalize = (d: Partial<State>): State => {
   // Records saved before repeat rules, alerts and colours existed get matching defaults.
   const habits = S.habits.map(fillHabit);
   const goals = S.goals.map((g, i) => ({ ...g, color: g.color || COLORS[i % COLORS.length] }));
-  const reminders = S.reminders.map((r) => ({ ...r, habitId: r.habitId ?? "", alerts: r.alerts ?? [...ALERTS], color: r.color || "#FF9A1F" }));
+  const reminders = S.reminders.map(fillReminder);
   return { ...S, goals, habits, reminders, design: cleanDesign(S.design) };
 };
 
@@ -79,6 +79,20 @@ function fillHabit(raw: Partial<Habit> & { time?: string; remind?: boolean }): H
     times: time ? [time] : [],
     alerts: remind === false ? [] : [...ALERTS],
     ...h,
+  };
+}
+
+/** Older reminders had one `time`, and either a `date` or a weekday list. */
+function fillReminder(raw: Partial<Reminder> & { time?: string; date?: string }): Reminder {
+  const { time, date, ...r } = raw;
+  return {
+    id: uid(), title: "", note: "", habitId: "", enabled: true,
+    ...structuredClone(NEW_RULE),
+    repeat: date ? "once" : !r.days || r.days.length === 7 ? "daily" : "weekly",
+    start: date || "",
+    times: time ? [time] : [],
+    ...r,
+    color: r.color || "#FF9A1F",
   };
 }
 
@@ -119,8 +133,8 @@ export function moneyTotals(S: State, prefix = "") {
 export const targetOf = (S: State) => +S.profile.target || 1000000;
 
 // ---------- repeating ----------
-/** Whether the habit's rule lands on this day, even if that day was skipped. */
-export function repeats(h: Habit, k: string) {
+/** Whether the rule lands on this day, even if that day was skipped. */
+export function repeats(h: Rule & { pausedAt?: string }, k: string) {
   if ((h.start && k < h.start) || (h.end && k > h.end) || (h.pausedAt && k >= h.pausedAt)) return false;
   switch (h.repeat) {
     case "once": return k === h.start;
@@ -159,6 +173,21 @@ export function nextDue(h: Habit) {
     if (scheduled(h, k)) return k;
   }
   return "";
+}
+
+/** The next time a reminder comes up, from this minute; null when it never will again. */
+export function nextReminder(r: Rule): { day: string; time: string } | null {
+  const k0 = today();
+  const now = nowHM();
+  const from = r.start > k0 ? r.start : k0;
+  for (let i = 0; i < (r.repeat === "once" ? 1 : 731); i++) {
+    const day = addDays(from, i);
+    if (r.end && day > r.end) return null;
+    if (!repeats(r, day)) continue;
+    const time = [...r.times].sort().find((t) => day > k0 || t >= now);
+    if (time) return { day, time };
+  }
+  return null;
 }
 
 /** Due that day: the rule lands on it and it wasn't skipped. */
@@ -255,13 +284,12 @@ export function treatInfo(h: Habit) {
   return { done, every, available: Math.max(0, earned - (h.claimed || 0)), toNext: every - (done % every) };
 }
 
-export const entryOn = (r: Reminder, k: string) => (r.date ? r.date === k : r.days.includes(dow(k)));
-
 // ---------- schedule ----------
 export type Slot = {
   /** "h:<habit id>" or "r:<entry id>". */
   key: string;
   title: string;
+  note?: string;
   time: string;
   color: string;
   alerts: number[];
@@ -276,11 +304,11 @@ export function slotsOn(S: State, k: string): Slot[] {
     key: `h:${h.id}`, title: h.title, time, color: colorOf(S, h), alerts: h.alerts, done: !!h.log[k], habit: h,
   })));
   for (const r of S.reminders) {
-    if (!r.enabled || !entryOn(r, k)) continue;
+    if (!r.enabled || !repeats(r, k)) continue;
     const habit = S.habits.find((h) => h.id === r.habitId);
     if (habit && (habit.skips[k] || (habit.pausedAt && k >= habit.pausedAt))) continue; // paused or skipped habits stay quiet
-    slots.push({
-      key: `r:${r.id}`, title: r.title || habit?.title || "Reminder", time: r.time, color: habit ? colorOf(S, habit) : r.color,
+    for (const time of r.times) slots.push({
+      key: `r:${r.id}`, title: r.title || habit?.title || "Reminder", note: r.note, time, color: habit ? colorOf(S, habit) : r.color,
       alerts: r.alerts, done: !!habit?.log[k], habit, entry: r,
     });
   }
@@ -320,7 +348,9 @@ export function dueAlerts(S: State, day: string, minutes: number): Alert[] {
   return out;
 }
 
-export const alertLabel = (before: number) => (before ? `In ${before} min` : "Now");
+/** 45 is "45 min", 120 is "2 hr". */
+export const leadText = (min: number) => (min >= 60 && min % 60 === 0 ? `${min / 60} hr` : `${min} min`);
+export const alertLabel = (before: number) => (before ? `In ${leadText(before)}` : "Now");
 
 export const goalsDueOn = (S: State, k: string) => S.goals.filter((g) => g.deadline === k);
 
