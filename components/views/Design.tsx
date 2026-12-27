@@ -135,9 +135,9 @@ export function Design() {
             </label>
           ))}
           <div className="rounded-xl border border-[var(--line)] p-4">
+            <p className="eyebrow mb-2">Preview</p>
             <p className="font-serif text-2xl">{motto.title} {motto.line}</p>
             <p className="text-sm text-muted/70 mt-1">{motto.sub}</p>
-            <span className="btn btn-sm inline-block mt-3">Button</span>
           </div>
         </section>
 

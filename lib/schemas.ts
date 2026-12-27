@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { cleanDesign } from "./design";
 import { LIMITS } from "./limits";
-import { normalize } from "./model";
+import { normalize, twoAlerts } from "./model";
+import { RESET_KINDS } from "./reset";
 import type { Rule, State } from "./types";
 
 const trimmed = (max: number) => z.string().trim().max(max);
@@ -58,6 +59,7 @@ export const accountPatchSchema = z.union([
   z.object({ id: z.string().uuid(), password: passwordSchema }),
 ]);
 export const accountDeleteSchema = z.object({ id: z.string().uuid() });
+export const resetSchema = z.object({ kind: z.enum(RESET_KINDS), code: accessSchema });
 export const heroSchema = z.object({
   image: z.string().max(LIMITS.heroChars).regex(/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/),
 });
@@ -107,7 +109,7 @@ const ruleFields = {
   start: dayOrEmpty,
   end: dayOrEmpty,
   times: z.array(time).max(12),
-  alerts: z.array(z.number().int().min(0).max(1440)).max(8),
+  alerts: z.array(z.number().int().min(0).max(1440)).max(2),
 };
 
 const habitSchema = z.object({
@@ -117,6 +119,7 @@ const habitSchema = z.object({
   color,
   pausedAt: dayOrEmpty,
   pausedByGoal: z.boolean().optional(),
+  pausedByBreak: z.boolean().optional(),
   treat: trimmed(LIMITS.treat),
   every: z.number().int().min(1).max(365),
   claimed: z.number().int().min(0).max(100_000),
@@ -151,6 +154,9 @@ export const stateSchema = z.object({
     currency: trimmed(8).min(1),
     target: z.number().finite().positive().max(LIMITS.amount),
     timezone: z.string().trim().min(1).max(LIMITS.timezone).regex(/^[A-Za-z0-9_+\-/]+$/),
+    pausedAt: dayOrEmpty,
+    pauseUntil: dayOrEmpty,
+    pausedDays: z.number().int().min(0).max(100_000),
   }),
   goals: z.array(goalSchema).max(LIMITS.goals),
   habits: z.array(habitSchema).max(LIMITS.habits),
@@ -187,7 +193,7 @@ function dayMap(value: unknown) {
 }
 
 const alerts = (value: unknown) =>
-  (Array.isArray(value) ? value : []).map((n) => Math.round(num(n, -1))).filter((n) => n >= 0 && n <= 1440).slice(0, 8);
+  twoAlerts((Array.isArray(value) ? value : []).map((n) => Math.round(num(n, -1))).filter((n) => n >= 0 && n <= 1440));
 const weekdays = (value: unknown) =>
   [...new Set((Array.isArray(value) ? value : []).map((n) => Math.round(num(n, -1))).filter((n) => n >= 0 && n <= 6))].slice(0, 7);
 

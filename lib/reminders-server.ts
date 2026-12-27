@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { isSuspended, isTrusted } from "./accounts-server";
 import { alertLabel, dueAlerts, normalize, type Alert } from "./model";
+import { settle } from "./pause";
 import { sendPush, type Device } from "./push-server";
 import { remindersEmail } from "./email-templates";
 import { env, sendEmail as send } from "./resend";
@@ -11,7 +12,7 @@ import type { State } from "./types";
 const FALLBACK_TZ = "Africa/Nairobi";
 type Row = { user_id: string; email: string | null; state: Partial<State> };
 
-function localClock(tz: string, now: Date) {
+export function localClock(tz: string, now: Date) {
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
@@ -62,7 +63,7 @@ export async function sendDueReminders(now = new Date()) {
     const devices = devicesOf.get(row.user_id) ?? [];
     if (!to.length && !devices.length) continue;
     const { day, minutes } = localClock(S.profile.timezone || FALLBACK_TZ, now);
-    const items = dueAlerts(S, day, minutes);
+    const items = dueAlerts(settle(S, day), day, minutes);
     if (!items.length) continue;
     const { data: owner } = await db.auth.admin.getUserById(row.user_id);
     if (!owner.user || isSuspended(owner.user)) continue; // suspended accounts get nothing

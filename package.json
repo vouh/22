@@ -18,7 +18,8 @@
     "db:lock": "node scripts/migrate.mts 20261225234000_lock_writes",
     "db:signup": "node scripts/migrate.mts 20261225234500_signup_checks",
     "db:private": "node scripts/migrate.mts 20261225235500_server_only",
-    "db:push": "node scripts/migrate.mts 20261226010000_push"
+    "db:push": "node scripts/migrate.mts 20261226010000_push",
+    "db:resets": "node scripts/migrate.mts 20261227120000_resets"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",

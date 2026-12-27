@@ -16,6 +16,7 @@ export const addDays = (k: string, n: number) => {
   d.setDate(d.getDate() + n);
   return keyOf(d);
 };
+export const daysBetween = (a: string, b: string) => Math.round((+fromKey(b) - +fromKey(a)) / DAY);
 export const dow = (k: string) => fromKey(k).getDay();
 export const fmtDate = (k: string) =>
   fromKey(k).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -44,11 +45,17 @@ export const colorOf = (S: State, h: Habit) =>
   h.color || S.goals.find((g) => g.id === h.goalId)?.color || COLORS[Math.max(0, S.habits.findIndex((x) => x.id === h.id)) % COLORS.length];
 
 // ---------- state ----------
-/** Default alerts: 30 minutes before, 15 minutes before, and on time. */
-export const ALERTS = [30, 15, 0];
+/** Default alerts: 30 minutes before, and on time. */
+export const ALERTS = [30, 0];
+
+/** At most two alerts for each time, to keep emails down: one before it (the earliest), and one on time. */
+export function twoAlerts(alerts: number[]) {
+  const before = Math.max(0, ...alerts);
+  return [...(before ? [before] : []), ...(alerts.includes(0) ? [0] : [])];
+}
 
 export const DEFAULT: State = {
-  profile: { name: "", birthday: today(), currency: "KSh", target: 1000000, timezone: "Africa/Nairobi" },
+  profile: { name: "", birthday: today(), currency: "KSh", target: 1000000, timezone: "Africa/Nairobi", pausedAt: "", pauseUntil: "", pausedDays: 0 },
   goals: [],
   habits: [],
   reminders: [],
@@ -61,9 +68,9 @@ export const DEFAULT: State = {
 export const normalize = (d: Partial<State>): State => {
   const S: State = { ...structuredClone(DEFAULT), ...d, profile: { ...DEFAULT.profile, ...d.profile } };
   // Records saved before repeat rules, alerts and colours existed get matching defaults.
-  const habits = S.habits.map(fillHabit);
+  const habits = S.habits.map(fillHabit).map((h) => ({ ...h, alerts: twoAlerts(h.alerts) }));
   const goals = S.goals.map((g, i) => ({ ...g, color: g.color || COLORS[i % COLORS.length] }));
-  const reminders = S.reminders.map(fillReminder);
+  const reminders = S.reminders.map(fillReminder).map((r) => ({ ...r, alerts: twoAlerts(r.alerts) }));
   return { ...S, goals, habits, reminders, design: cleanDesign(S.design) };
 };
 
@@ -112,15 +119,20 @@ export function removeDemoData(state: State): { state: State; changed: boolean }
 }
 
 // ---------- derived ----------
+/** Today, or the day the plan stopped while on a break. */
+export const planDay = (S: State) => S.profile.pausedAt || today();
+
 export function yearInfo(S: State) {
   const start = fromKey(S.profile.birthday);
   const end = new Date(start);
   end.setFullYear(start.getFullYear() + 1);
-  const now = new Date();
   const total = Math.round((+end - +start) / DAY);
-  const day = Math.min(total, Math.max(1, Math.floor((+now - +start) / DAY) + 1));
-  const left = Math.max(0, Math.ceil((+end - +now) / DAY));
-  return { day, total, left, pct: pct(+now - +start, +end - +start), end };
+  const { birthday, pausedAt, pauseUntil, pausedDays } = S.profile;
+  // Days of a break aren't counted: the day stands still, and the end moves later.
+  const past = daysBetween(birthday, planDay(S)) - pausedDays;
+  const away = pausedAt ? Math.max(0, daysBetween(pausedAt, pauseUntil || today())) : 0;
+  const endDay = addDays(keyOf(end), pausedDays + away);
+  return { day: Math.min(total, Math.max(1, past + 1)), total, left: Math.min(total, Math.max(0, total - past)), pct: pct(past, total), endDay };
 }
 
 /** Savings are money set aside, so they don't change what was earned or spent. */
@@ -211,7 +223,7 @@ export function applyRule(h: Habit, rule: Rule, paused = false) {
   const k0 = today();
   // Something already done today still counts, so that pause starts tomorrow.
   Object.assign(h, rule, { pausedAt: paused ? h.pausedAt || (h.log[k0] ? addDays(k0, 1) : k0) : "" });
-  if (!paused) delete h.pausedByGoal;
+  if (!paused) { delete h.pausedByGoal; delete h.pausedByBreak; }
   for (let i = 1; i <= 400; i++) {
     const k = addDays(k0, -i);
     if (h.start && k < h.start) break;
@@ -231,7 +243,7 @@ export function pauseGoal(d: State, id: string, paused: boolean) {
   goal.paused = paused;
   for (const h of d.habits) {
     if (h.goalId !== id) continue;
-    if (paused && !h.pausedAt) { pauseHabit(h, true); h.pausedByGoal = true; }
+    if (paused && (!h.pausedAt || h.pausedByBreak)) { pauseHabit(h, true); h.pausedByGoal = true; delete h.pausedByBreak; }
     else if (!paused && h.pausedByGoal) pauseHabit(h, false);
   }
 }
@@ -303,8 +315,10 @@ export function slotsOn(S: State, k: string): Slot[] {
   const slots: Slot[] = S.habits.filter((h) => counts(h, k)).flatMap((h) => (h.times.length ? h.times : [""]).map((time) => ({
     key: `h:${h.id}`, title: h.title, time, color: colorOf(S, h), alerts: h.alerts, done: !!h.log[k], habit: h,
   })));
+  const { pausedAt, pauseUntil } = S.profile;
   for (const r of S.reminders) {
     if (!r.enabled || !repeats(r, k)) continue;
+    if (pausedAt && k >= pausedAt && (!pauseUntil || k < pauseUntil)) continue; // on a break
     const habit = S.habits.find((h) => h.id === r.habitId);
     if (habit && (habit.skips[k] || (habit.pausedAt && k >= habit.pausedAt))) continue; // paused or skipped habits stay quiet
     for (const time of r.times) slots.push({

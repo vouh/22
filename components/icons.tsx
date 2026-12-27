@@ -14,6 +14,8 @@ export const GlobeIcon = (p: P) => <svg {...base} {...p}><circle cx="12" cy="12"
 export const EditIcon = (p: P) => <svg {...base} {...p}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></svg>;
 export const CloseIcon = (p: P) => <svg {...base} {...p}><path d="M6 6l12 12M18 6L6 18" /></svg>;
 export const TrashIcon = (p: P) => <svg {...base} {...p}><path d="M4 7h16" /><path d="M9 7V5h6v2" /><path d="M7 7l1 13h8l1-13" /><path d="M10 11v6M14 11v6" /></svg>;
+export const EyeIcon = (p: P) => <svg {...base} {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+export const EyeOffIcon = (p: P) => <svg {...base} {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path d="M4 4l16 16" /></svg>;
 export const CheckIcon = (p: P) => <svg {...base} strokeWidth={3} {...p}><path d="M5 12l5 5L19 7" /></svg>;
 export const MoreIcon = (p: P) => <svg {...base} {...p}><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
 export const MenuIcon = (p: P) => <svg {...base} {...p}><path d="M4 6h16M4 12h10M4 18h16M20 9l-3 3 3 3" /></svg>;

@@ -2,7 +2,7 @@
 
 import { useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { LIMITS } from "@/lib/limits";
-import { addDays, ALERTS, applyRule, COLORS, CURRENCY, leadText, NEW_RULE, nextReminder, nowHM, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
+import { addDays, applyRule, COLORS, CURRENCY, leadText, NEW_RULE, nextReminder, nowHM, pauseHabit, ruleText, targetOf, today, uid, WEEK, yearInfo, type Slot } from "@/lib/model";
 import type { Goal, Habit, MoneyEntry, Reminder, RepeatKind, Rule } from "@/lib/types";
 import type { YearCtx } from "./YearContext";
 
@@ -39,19 +39,34 @@ export const DayPicker = ({ days = [0, 1, 2, 3, 4, 5, 6] }: { days?: number[] })
 export const alertText = (alerts: number[]) =>
   alerts.length ? [...alerts].sort((a, b) => b - a).map((a) => (a ? `${leadText(a)} before` : "on time")).join(", ") : "No alerts";
 
-const AlertPicker = ({ alerts = ALERTS }: { alerts?: number[] }) => (
+/** Shortest early alert: the email job runs every 5 minutes, so anything closer could be missed. */
+const MIN_LEAD = 5;
+const MAX_LEAD = 1440;
+
+/** Two alerts at most for each time: some minutes before, and on time. */
+const AlertPicker = ({ alerts, empty }: { alerts: number[]; empty: string }) => (
   <fieldset className="field">
-    <legend className="text-sm font-semibold text-muted/80 mb-1.5">Email and notify me</legend>
-    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {ALERTS.map((a) => (
-        <label key={a} className="flex items-center gap-2">
-          <input type="checkbox" name="alerts" value={a} className="w-5 h-5 accent-flame" defaultChecked={alerts.includes(a)} />
-          {a ? `${a} min before` : "On time"}
-        </label>
-      ))}
+    <legend className="text-sm font-semibold text-muted/80 mb-1.5">Remind me</legend>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+      <label className="flex items-center gap-2">
+        <input className="input !w-24" type="number" name="before" min={MIN_LEAD} max={MAX_LEAD} defaultValue={alerts.find((x) => x > 0) ?? ""} />
+        minutes before
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="ontime" className="w-5 h-5 accent-flame" defaultChecked={alerts.includes(0)} /> On time
+      </label>
     </div>
+    <p className="text-xs text-muted/70 mt-1.5">From {MIN_LEAD} to {MAX_LEAD} minutes. {empty}</p>
   </fieldset>
 );
+
+/** The alerts picked above, or null when the minutes are out of range. */
+function readAlerts(fd: FormData) {
+  const before = Math.round(+str(fd, "before"));
+  if (before && !(before >= MIN_LEAD && before <= MAX_LEAD)) return null;
+  return [...(before ? [before] : []), ...(fd.get("ontime") ? [0] : [])];
+}
+const LEAD_ERROR = `Use ${MIN_LEAD} to ${MAX_LEAD} minutes before.`;
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
@@ -81,7 +96,7 @@ export function goalForm(ctx: YearCtx, g?: Goal) {
               {[...new Set([...ctx.S.categories, ...(g?.category ? [g.category] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
-          <Field label="Deadline" name="deadline" type="date" defaultValue={g?.deadline || yearInfo(ctx.S).end.toLocaleDateString("en-CA")} />
+          <Field label="Deadline" name="deadline" type="date" defaultValue={g?.deadline || yearInfo(ctx.S).endDay} />
         </div>
         <Field label="Colour (its habits use it too)" name="color" type="color" defaultValue={g?.color || COLORS[ctx.S.goals.length % COLORS.length]} />
         <Area label="Why does this matter?" name="why" defaultValue={g?.why} maxLength={LIMITS.why} />
@@ -182,7 +197,7 @@ const readRule = (fd: FormData, h: Rule): Rule => ({
   monthDay: Math.min(31, Math.max(1, Math.round(+str(fd, "monthDay")) || h.monthDay)),
   start: str(fd, "start"), end: str(fd, "end"),
   times: [...new Set(fd.getAll("times").map(String).filter((t) => /^\d{2}:\d{2}$/.test(t)))].sort().slice(0, 12),
-  alerts: fd.getAll("alerts").map(Number).filter((n) => n === 0 || n === 15 || n === 30),
+  alerts: readAlerts(fd) ?? h.alerts,
 });
 
 /** When something happens. `children` holds the alert choices, which differ between habits and reminders. */
@@ -242,7 +257,7 @@ export function repeatForm(ctx: YearCtx, h: Habit) {
       <>
         <p className="font-medium">{h.title}</p>
         <RepeatFields h={h} noTime="No time set: it shows as any time and sends no alerts.">
-          <AlertPicker alerts={h.alerts} />
+          <AlertPicker alerts={h.alerts} empty="Leave it empty and untick On time for no alerts." />
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" name="paused" className="w-5 h-5 accent-flame" defaultChecked={!!h.pausedAt} /> Pause this habit
           </label>
@@ -250,6 +265,7 @@ export function repeatForm(ctx: YearCtx, h: Habit) {
       </>
     ),
     submit: (fd) => {
+      if (!readAlerts(fd)) { ctx.toast(LEAD_ERROR); return false; }
       const rule = readRule(fd, h);
       if (rule.repeat === "weekly" && !rule.days.length) { ctx.toast("Pick at least one day"); return false; }
       if ((rule.start && !/^\d{4}-\d{2}-\d{2}$/.test(rule.start)) || (rule.end && !/^\d{4}-\d{2}-\d{2}$/.test(rule.end))) { ctx.toast("Pick a real date."); return false; }
@@ -264,16 +280,12 @@ export function repeatForm(ctx: YearCtx, h: Habit) {
   });
 }
 
-/** Shortest early alert: the email job runs every 5 minutes, so anything closer could be missed. */
-const MIN_LEAD = 5;
-const MAX_LEAD = 1440;
-
 /** A new reminder starts as a one-off a little later today, or tomorrow morning when it's late. */
 function newReminderRule(date?: string): Rule {
   const hour = new Date().getHours() + 2;
   const later = (!date || date === today()) && hour < 24;
   return {
-    ...structuredClone(NEW_RULE), repeat: "once", alerts: [30, 0],
+    ...structuredClone(NEW_RULE), repeat: "once",
     start: date || (later ? today() : addDays(today(), 1)),
     times: [later ? `${String(hour).padStart(2, "0")}:00` : "09:00"],
   };
@@ -290,19 +302,7 @@ export function entryForm(ctx: YearCtx, r?: Reminder, preset: { date?: string } 
         <Field label="Name" name="title" defaultValue={title} maxLength={LIMITS.title} required placeholder="e.g. Pay the rent" />
         <Area label="Description (optional)" name="note" defaultValue={r?.note} maxLength={LIMITS.note} />
         <RepeatFields h={rule} noTime="Add a time so we know when to remind you.">
-          <fieldset className="field">
-            <legend className="text-sm font-semibold text-muted/80 mb-1.5">Remind me</legend>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-              <label className="flex items-center gap-2">
-                <input className="input !w-24" type="number" name="before" min={MIN_LEAD} max={MAX_LEAD} defaultValue={[...rule.alerts].sort((x, y) => y - x).find((x) => x > 0) ?? ""} />
-                minutes before
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="ontime" className="w-5 h-5 accent-flame" defaultChecked={rule.alerts.includes(0)} /> On time
-              </label>
-            </div>
-            <p className="text-xs text-muted/70 mt-1.5">From {MIN_LEAD} to {MAX_LEAD} minutes. Leave it empty to only be reminded on time.</p>
-          </fieldset>
+          <AlertPicker alerts={rule.alerts} empty="Leave it empty to only be reminded on time." />
           {!ctx.S.notifyEmails.length && (
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" name="emailme" className="w-5 h-5 flex-none accent-flame" defaultChecked />
@@ -314,11 +314,9 @@ export function entryForm(ctx: YearCtx, r?: Reminder, preset: { date?: string } 
       </>
     ),
     submit: (fd) => {
-      const before = Math.round(+str(fd, "before"));
-      if (before && !(before >= MIN_LEAD && before <= MAX_LEAD)) { ctx.toast(`Use ${MIN_LEAD} to ${MAX_LEAD} minutes before.`); return false; }
+      if (!readAlerts(fd)) { ctx.toast(LEAD_ERROR); return false; }
       const data = {
         ...readRule(fd, rule), title: str(fd, "title").slice(0, LIMITS.title), note: str(fd, "note").slice(0, LIMITS.note),
-        alerts: [...(before ? [before] : []), ...(fd.get("ontime") ? [0] : [])],
       };
       if (!data.title) { ctx.toast("Give the reminder a name."); return false; }
       if (!r && ctx.S.reminders.length >= LIMITS.reminders) { ctx.toast("You already have the most reminders this plan can hold."); return false; }

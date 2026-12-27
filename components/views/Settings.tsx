@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { LIMITS } from "@/lib/limits";
+import { fmtDate } from "@/lib/model";
 import { emailSchema, nameSchema } from "@/lib/schemas";
 import { authMessage, sendResetCode } from "@/lib/supabase";
 import { AccessSettings } from "../AccessCode";
 import { AppUpdate } from "../AppUpdate";
 import { NotificationSettings } from "../NotificationSettings";
+import { BreakButton } from "../Break";
+import { ResetSettings } from "../ResetPlan";
 import { Field } from "../forms";
 import { CloseIcon } from "../icons";
 import { useYear } from "../YearContext";
@@ -138,6 +141,14 @@ export function Settings() {
 
       <AccessSettings />
       <AppUpdate />
+      <section className="card space-y-4">
+        <div>
+          <h3 className="eyebrow">Take a break</h3>
+          <p className="text-sm text-muted/60 mt-1">{S.profile.pausedAt ? `Your plan has been paused since ${fmtDate(S.profile.pausedAt)}.` : "Pause the whole plan. You carry on from the same day when you're back."}</p>
+        </div>
+        <BreakButton className="btn btn-sm" />
+      </section>
+      <ResetSettings />
 
       {user.owner && (
         <section className="card space-y-4">

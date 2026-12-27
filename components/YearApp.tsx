@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { addDays, alertLabel, DEFAULT, dueAlerts, normalize, nowHM, removeDemoData, scheduled, streak, today, toMinutes, treatInfo } from "@/lib/model";
 import { chime, notify, notifPermission, readySound } from "@/lib/notify";
+import { breakOver, holdHabits, settle } from "@/lib/pause";
 import { enablePush, pushOn, pushTurnedOff } from "@/lib/push-client";
-import { loadHero, loadState, myAccessCode, saveState, signOut as authSignOut } from "@/lib/supabase";
+import { loadHero, loadState, myAccessCode, resetPlan as requestReset, saveState, signOut as authSignOut } from "@/lib/supabase";
+import type { ResetKind } from "@/lib/reset";
 import type { State, User, View } from "@/lib/types";
 import { pickedDesign, SITE_NAME } from "@/lib/plans";
 import { People } from "./Accounts";
 import { Brand } from "./Brand";
+import { BreakBanner } from "./Break";
 import { CheckInModal } from "./CheckIn";
 import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, GearIcon, GoalIcon, HabitIcon, HomeIcon, LogoutIcon, MenuIcon, MoneyIcon, MoreIcon, PeopleIcon, PaletteIcon, UserIcon, GlobeIcon, ResultsIcon, SettingsIcon } from "./icons";
 import { Modal } from "./Modal";
@@ -78,6 +81,20 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
   const saving = useRef<Promise<void> | null>(null);
   const pendingDone = useRef<string | null>(null);
 
+  /** Picks up changes made on another device, unless there are unsaved ones here. */
+  const refresh = useCallback(async () => {
+    const before = Sref.current;
+    if (!before || dirty.current || document.hidden || !navigator.onLine) return;
+    try {
+      const remote = await loadState(user);
+      if (!remote || dirty.current || Sref.current !== before) return;
+      const next = settle(normalize(remote), today());
+      if (JSON.stringify(next) === JSON.stringify(before)) return;
+      Sref.current = next;
+      setS(next);
+    } catch (err) { console.warn("[22] refresh failed:", describeError(err)); }
+  }, [user]);
+
   /** Saves the latest state if it has unsaved changes. Failed saves stay unsaved and are retried. */
   const flush = useCallback(async () => {
     clearTimeout(saveTimer.current);
@@ -90,12 +107,19 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
         await saveState(user, next);
         if (Sref.current === next) { dirty.current = false; setSync("✓ Saved to cloud"); }
       } catch (err) {
+        if ((err as { code?: string })?.code === "plan_reset") { // this page still had the plan from before
+          dirty.current = false;
+          setSync("");
+          toast("Your plan was reset on another device. Loading it now.");
+          void refresh();
+          return;
+        }
         console.warn("[22] save failed:", describeError(err));
         setSync("⚠ Database save failed · retrying");
       } finally { saving.current = null; }
     })();
     await saving.current;
-  }, [user]);
+  }, [user, refresh, toast]);
 
   const persist = useCallback(() => {
     dirty.current = true;
@@ -103,20 +127,6 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(flush, 600);
   }, [flush]);
-
-  /** Picks up changes made on another device, unless there are unsaved ones here. */
-  const refresh = useCallback(async () => {
-    const before = Sref.current;
-    if (!before || dirty.current || document.hidden || !navigator.onLine) return;
-    try {
-      const remote = await loadState(user);
-      if (!remote || dirty.current || Sref.current !== before) return;
-      const next = normalize(remote);
-      if (JSON.stringify(next) === JSON.stringify(before)) return;
-      Sref.current = next;
-      setS(next);
-    } catch (err) { console.warn("[22] refresh failed:", describeError(err)); }
-  }, [user]);
 
   const replaceState = useCallback((next: State) => {
     Sref.current = next;
@@ -127,6 +137,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
   const update = useCallback((fn: (d: State) => void) => {
     const next = structuredClone(Sref.current!);
     fn(next);
+    if (next.profile.pausedAt) holdHabits(next, today()); // habits added on a break wait as well
     replaceState(next);
     return next;
   }, [replaceState]);
@@ -187,10 +198,11 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     const cur = Sref.current;
     if (!cur) return;
     const k = today();
+    if (breakOver(cur, k)) replaceState(settle(cur, k)); // back from a break today
     // What this device already showed. Kept off the account so an idle tab never saves over newer data.
     let fired: Record<string, string> = {};
     try { fired = JSON.parse(localStorage.getItem("22.fired") ?? "{}"); } catch {}
-    const alerts = dueAlerts(cur, k, toMinutes(nowHM())).filter((a) => fired[a.key] !== a.day);
+    const alerts = dueAlerts(Sref.current!, k, toMinutes(nowHM())).filter((a) => fired[a.key] !== a.day);
     if (!alerts.length) return;
     // Keys hold the time and lead, so drop old ones instead of letting them pile up.
     const next = Object.fromEntries(Object.entries(fired).filter(([, day]) => day >= addDays(k, -1)));
@@ -205,7 +217,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
       notify(`${alertLabel(before)}: ${slot.title}`, body, key,
         slot.habit ? { habit: slot.habit.id } : {}, slot.habit ? [{ action: "done", title: "✓ Done" }] : []);
     }
-  }, [toast]);
+  }, [toast, replaceState]);
 
   // Load the signed-in user's real account data from Supabase. New accounts start empty.
   useEffect(() => {
@@ -217,12 +229,14 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     (async () => {
       let data: State | null = null;
       let isNew = false;
+      let backFromBreak = false;
       try {
         const remote = await loadState(user);
         if (remote) {
           const cleaned = removeDemoData(normalize(remote));
           data = cleaned.state;
           if (cleaned.changed) await saveState(user, data);
+          if (breakOver(data, today())) { data = settle(data, today()); backFromBreak = true; }
         }
         else {
           data = normalize(structuredClone(DEFAULT));
@@ -247,10 +261,10 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
       Sref.current = data;
       setS(data);
       setSync("✓ Synced with database");
-      if (isNew) persist();
+      if (isNew || backFromBreak) persist();
       // Welcome check-in, once per sign-in and day in this tab.
       try {
-        if (sessionStorage.getItem("22.checkin") !== today()) { sessionStorage.setItem("22.checkin", today()); setCheckIn(true); }
+        if (!data.profile.pausedAt && sessionStorage.getItem("22.checkin") !== today()) { sessionStorage.setItem("22.checkin", today()); setCheckIn(true); }
       } catch { setCheckIn(true); }
       if (pendingDone.current) { markHabit(pendingDone.current, true); pendingDone.current = null; }
       checkDue();
@@ -339,6 +353,19 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     await authSignOut();
   }, [flush]);
 
+  const resetPlan = useCallback(async (kind: ResetKind, code: string) => {
+    await flush();
+    if (dirty.current) throw { code: "reset_unsaved" };
+    const next = normalize(await requestReset(kind, code));
+    clearTimeout(saveTimer.current);
+    dirty.current = false;
+    Sref.current = next;
+    setS(next);
+    setOpenGoals(new Set());
+    setSync("✓ Synced with database");
+    nav("today");
+  }, [flush, nav]);
+
   /** Leaves for a front page once everything is saved, since this page closes. */
   const visit = async (to: Visit) => {
     await flush();
@@ -348,8 +375,8 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
 
   const ctx = useMemo<YearCtx>(() => ({
     S: S!, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn,
-    openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset,
-  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut, openReset]);
+    openModal, toggleGoal, toggleStep, claimTreat, signOut, resetPlan, openReset,
+  }), [S, user, view, sync, openGoals, update, replaceState, nav, toast, askPermission, markHabit, skipHabit, openCheckIn, openModal, toggleGoal, toggleStep, claimTreat, signOut, resetPlan, openReset]);
 
   // Keep this device's remembered look the same as the signed-in account.
   const { setLook, heroVersion, code: knownCode } = useLook();
@@ -368,7 +395,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
     myAccessCode().then((code) => {
       if (!alive) return;
       setLook({ code });
-      if (!hadCode.current) toast(`Your access code is ${code}. You can always see it on Today.`);
+      if (!hadCode.current) toast("Your access code is on Today. Tap it to see it.");
       hadCode.current = true;
     }, (err) => console.warn("[22] access code failed:", describeError(err)));
     return () => { alive = false; };
@@ -473,6 +500,7 @@ export function YearApp({ user, openReset, onVisit }: { user: User; openReset: (
           </div>
         </header>
         <main className="px-4 lg:px-10 pt-6 lg:pt-8 pb-32 lg:pb-12 max-w-6xl">
+          <BreakBanner />
           <Page />
         </main>
       </div>

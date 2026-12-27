@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Design } from "./design";
 import { REQUEST_HEADER, REQUEST_VALUE } from "./limits";
+import type { ResetKind, ResetRoom } from "./reset";
 import type { Account, State, User } from "./types";
 
 const siteHeaders = { "Content-Type": "application/json", [REQUEST_HEADER]: REQUEST_VALUE };
@@ -95,6 +96,10 @@ export const updatePassword = async (password: string) => {
   if (error) throw error;
 };
 
+export const keepSession = () => api<{ ok: true }>("/api/session", "POST");
+export const resetInfo = () => api<ResetRoom>("/api/reset", "GET");
+export const resetPlan = async (kind: ResetKind, code: string) => (await api<{ state: State }>("/api/reset", "POST", { kind, code })).state;
+
 export const myAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "GET")).access;
 export const newAccessCode = async () => (await api<{ access: string }>("/api/access/mine", "POST")).access;
 
@@ -153,6 +158,10 @@ export function authMessage(err: unknown) {
       account_not_found: "That account is no longer here.",
       accounts_not_ready: "Accounts aren't set up in the database yet. Run supabase/schema.sql in Supabase first.",
       accounts_failed: "That didn't work. Try again in a moment.",
+      reset_code: "That isn't your access code. Check it and try again.",
+      reset_limit: "You can't reset right now. It's once a month, and 3 times a year.",
+      reset_failed: "The reset didn't work and nothing was changed. Try again in a moment.",
+      reset_unsaved: "Your last change isn't saved yet. Try again in a moment.",
       otp_expired: "That code is wrong or has expired. Send a new one.",
       email_unverified: "Verify your email first, then create the account.",
       otp_disabled: "Email codes are turned off in Supabase Auth settings.",

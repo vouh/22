@@ -1,7 +1,7 @@
 "use client";
 
 import { LIMITS } from "@/lib/limits";
-import { consistency, DAY, fromKey, goalProgress, pauseGoal, periodProgress, today, uid } from "@/lib/model";
+import { consistency, DAY, fromKey, goalProgress, pauseGoal, periodProgress, planDay, uid } from "@/lib/model";
 import type { Goal } from "@/lib/types";
 import { deleteGoal, goalForm } from "../forms";
 import { useYear } from "../YearContext";
@@ -13,7 +13,7 @@ function GoalCard({ g }: { g: Goal }) {
   const habits = S.habits.filter((h) => h.goalId === g.id);
   const open = openGoals.has(g.id);
   const doneSteps = g.steps.filter((s) => s.done).length;
-  const daysLeft = g.deadline ? Math.ceil((+fromKey(g.deadline) - +fromKey(today())) / DAY) : null;
+  const daysLeft = g.deadline ? Math.ceil((+fromKey(g.deadline) - +fromKey(planDay(S))) / DAY) : null;
   const inGoal = (fn: (goal: Goal) => void) => update((d) => {
     const goal = d.goals.find((x) => x.id === g.id);
     if (goal) fn(goal);

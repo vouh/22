@@ -24,6 +24,14 @@ export async function POST(request: Request) {
   const state = checkedState((raw as { state: unknown }).state);
   if (!state) return Response.json({ code: "validation_failed" }, { status: 400 });
 
+  // A page still holding the plan from before a reset must not bring it back.
+  const { data: saved, error: savedError } = await auth.admin.from("year22").select("birthday:state->profile->>birthday").eq("user_id", auth.user.id).maybeSingle();
+  if (savedError) {
+    console.error("[22] state check failed", savedError);
+    return Response.json({ code: "accounts_failed" }, { status: 500 });
+  }
+  if (saved?.birthday && saved.birthday !== state.profile.birthday) return Response.json({ code: "plan_reset" }, { status: 409 });
+
   const { error } = await auth.admin.from("year22").upsert({
     user_id: auth.user.id,
     email: auth.user.email ?? "",

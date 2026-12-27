@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import type { ResetKind } from "@/lib/reset";
 import type { State, User, View } from "@/lib/types";
 
 export type ModalSpec = {
@@ -32,6 +33,8 @@ export type YearCtx = {
   claimTreat: (id: string) => void;
   askPermission: (loud?: boolean) => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** Starts again from day 1 and opens Today. Throws when it is refused. */
+  resetPlan: (kind: ResetKind, code: string) => Promise<void>;
   /** Opens the "enter code + new password" window; send the code first. */
   openReset: () => void;
 };

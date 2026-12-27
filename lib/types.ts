@@ -50,6 +50,8 @@ export type Habit = {
   pausedAt: string;
   /** Paused along with its goal, so resuming the goal resumes it too. */
   pausedByGoal?: boolean;
+  /** Paused by a break from the whole plan, so ending the break resumes it. */
+  pausedByBreak?: boolean;
   treat: string;
   every: number;
   claimed: number;
@@ -72,8 +74,15 @@ export type Reminder = {
 
 export type MoneyEntry = { id: string; type: "in" | "out" | "save"; amount: number; note: string; date: string };
 
-/** birthday is day 1 of year 22: set once, when the account is created, and never editable. */
-export type Profile = { name: string; birthday: string; currency: string; target: number; timezone: string };
+/** birthday is day 1 of the 365: set when the account is created, and moved only by a reset (lib/reset.ts). */
+export type Profile = { name: string; birthday: string; currency: string; target: number; timezone: string;
+  /** First day of the break they are on, or "". */
+  pausedAt: string;
+  /** First day back, or "" for a break without an end date. */
+  pauseUntil: string;
+  /** Days of finished breaks, which the 365 days don't count. */
+  pausedDays: number;
+};
 
 export type State = {
   profile: Profile;

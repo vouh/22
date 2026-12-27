@@ -5,6 +5,7 @@ import type { Habit } from "@/lib/types";
 import { AccessBadge } from "../AccessCode";
 import { goalForm, habitForm } from "../forms";
 import { CheckIcon } from "../icons";
+import { BreakButton } from "../Break";
 import { useYear } from "../YearContext";
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
@@ -67,6 +68,7 @@ export function Today() {
           <div className="bar flex-1"><i style={{ width: `${y.pct}%` }} /></div>
           <span className="eyebrow">{y.left} days left</span>
         </div>
+        {!S.profile.pausedAt && <div className="mt-5"><BreakButton /></div>}
       </section>
 
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mt-4">
