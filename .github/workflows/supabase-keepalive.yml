@@ -1,5 +1,7 @@
 # Free Supabase projects pause after 7 days without activity. This runs a tiny
 # read against the database every day so the project stays awake.
+# The year22 table is closed to the public key, so the expected answer is the
+# database's own "permission denied" (code 42501): it proves the database is up.
 # Needs repository secrets SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY
 # (the same values as NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).
 name: Supabase keep-alive
@@ -23,8 +25,16 @@ jobs:
             echo "::error::Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as repository secrets."
             exit 1
           fi
-          status=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
+          status=$(curl -sS -o body.json -w "%{http_code}" --retry 3 --retry-delay 10 \
             "${SUPABASE_URL%/}/rest/v1/year22?select=user_id&limit=1" \
             -H "apikey: $SUPABASE_KEY")
           echo "Supabase responded with HTTP $status"
-          [ "$status" = "200" ]
+          if [ "$status" = "200" ]; then
+            echo "The database answered."
+          elif grep -Eq '"code": *"42501"' body.json; then
+            echo "The database answered: the table is locked to the public, as intended."
+          else
+            echo "::error::Unexpected answer from Supabase (HTTP $status)."
+            head -c 1000 body.json
+            exit 1
+          fi
